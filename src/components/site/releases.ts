@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { BRAND } from "./content";
+import { BRAND, type TargetId } from "./content";
 
 export type OsId = "windows" | "mac" | "linux" | "android";
 
@@ -16,6 +16,8 @@ export interface PublishedRelease {
   prerelease: boolean;
   notes: string;
   pageUrl: string;
+  // Every installer file GitHub has finished uploading for this release.
+  assets: ReleaseAsset[];
   downloads: Partial<Record<OsId, ReleaseAsset>>;
 }
 
@@ -30,6 +32,19 @@ const EXTENSIONS: Array<[OsId, RegExp]> = [
   ["linux", /\.(appimage|deb)$/i],
   ["android", /\.apk$/i],
 ];
+
+const ARM = /arm64|aarch64/i;
+
+// Which uploaded file belongs to which download card. File names come from
+// desktop/electron-builder.yml (ONYX-<version>-mac-arm64.dmg and so on).
+const TARGET_MATCH: Record<TargetId, (name: string) => boolean> = {
+  windows: (n) => /\.exe$/i.test(n),
+  "mac-arm": (n) => /\.dmg$/i.test(n) && ARM.test(n),
+  "mac-intel": (n) => /\.dmg$/i.test(n) && !ARM.test(n),
+  "linux-appimage": (n) => /\.appimage$/i.test(n) && !ARM.test(n),
+  "linux-deb": (n) => /\.deb$/i.test(n) && !ARM.test(n),
+  android: (n) => /\.apk$/i.test(n),
+};
 
 function str(value: unknown): string {
   return typeof value === "string" ? value : "";
@@ -48,6 +63,7 @@ export function parseReleases(payload: unknown): PublishedRelease[] {
     const tag = str(r["tag_name"]);
     if (!tag) continue;
     const downloads: Partial<Record<OsId, ReleaseAsset>> = {};
+    const files: ReleaseAsset[] = [];
     const assets = Array.isArray(r["assets"]) ? r["assets"] : [];
     for (const rawAsset of assets) {
       if (typeof rawAsset !== "object" || rawAsset === null) continue;
@@ -55,10 +71,11 @@ export function parseReleases(payload: unknown): PublishedRelease[] {
       const name = str(a["name"]);
       const url = str(a["browser_download_url"]);
       if (!name || !url.startsWith("https://") || a["state"] !== "uploaded") continue;
+      const file: ReleaseAsset = { name, url, sizeBytes: typeof a["size"] === "number" ? a["size"] : 0 };
       for (const [os, pattern] of EXTENSIONS) {
-        if (pattern.test(name) && !downloads[os]) {
-          downloads[os] = { name, url, sizeBytes: typeof a["size"] === "number" ? a["size"] : 0 };
-        }
+        if (!pattern.test(name)) continue;
+        if (!files.includes(file)) files.push(file);
+        if (!downloads[os]) downloads[os] = file;
       }
     }
     out.push({
@@ -68,6 +85,7 @@ export function parseReleases(payload: unknown): PublishedRelease[] {
       prerelease: r["prerelease"] === true,
       notes: str(r["body"]).trim(),
       pageUrl: str(r["html_url"]) || BRAND.releasesUrl,
+      assets: files,
       downloads,
     });
   }
@@ -85,6 +103,17 @@ export function pickDownload(releases: PublishedRelease[], os: OsId): DownloadCh
   const withAsset = releases.filter((r) => r.downloads[os]);
   const release = withAsset.find((r) => !r.prerelease) ?? withAsset[0];
   const asset = release?.downloads[os];
+  return release && asset ? { asset, release } : null;
+}
+
+// Same rule as pickDownload, for one download card (for example macOS on Apple
+// Silicon): the card gets a button only when its own file has been published.
+export function pickTargetDownload(releases: PublishedRelease[], target: TargetId): DownloadChoice | null {
+  const match = TARGET_MATCH[target];
+  const find = (r: PublishedRelease) => r.assets.find((a) => match(a.name));
+  const withAsset = releases.filter((r) => find(r));
+  const release = withAsset.find((r) => !r.prerelease) ?? withAsset[0];
+  const asset = release ? find(release) : undefined;
   return release && asset ? { asset, release } : null;
 }
 

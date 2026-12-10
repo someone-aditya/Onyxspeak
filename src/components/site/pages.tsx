@@ -2,6 +2,10 @@ import { useEffect, useState, type ReactNode } from "react";
 import {
   ArrowRight,
   Bug,
+  Cloud,
+  HardDrive,
+  Mic,
+  Shuffle,
   CheckCircle2,
   Clock,
   Download,
@@ -13,16 +17,24 @@ import {
 import { AppPreview } from "./AppPreview";
 import {
   ACCOUNT_USES,
+  AI_MODES,
   BRAND,
+  DEPENDENCIES,
   DEV_HISTORY,
   DOCS,
+  DOWNLOAD_TARGETS,
   FAQ,
   FEATURE_GROUPS,
   HIGHLIGHTS,
+  LEGAL_UPDATED,
   PLATFORMS,
+  PRIVACY,
   REQUIREMENTS,
   SECURITY_POINTS,
   STEPS,
+  TERMS,
+  VOICE_MODES,
+  type DownloadTarget,
   type FeatureStatus,
 } from "./content";
 import { FacePreview } from "./FacePreview";
@@ -32,7 +44,7 @@ import {
   formatDate,
   formatSize,
   latestRelease,
-  pickDownload,
+  pickTargetDownload,
   useReleases,
   type OsId,
   type ReleaseState,
@@ -155,7 +167,7 @@ export function HomePage() {
         <div className="onyx-glow pointer-events-none absolute inset-0" />
         <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-5 py-16 sm:px-6 lg:grid-cols-2 lg:py-24">
           <div className="space-y-7">
-            <Eyebrow>Personal AI desktop assistant</Eyebrow>
+            <Eyebrow>Voice-first personal AI for your desktop</Eyebrow>
             <h1 className="font-display text-5xl leading-[1.05] font-bold tracking-tight text-balance text-foreground sm:text-6xl">
               {BRAND.tagline}
             </h1>
@@ -171,7 +183,7 @@ export function HomePage() {
               </SiteLink>
             </div>
             <p className="text-xs text-muted-foreground">
-              Windows first · macOS, Linux and Android planned · Created by {BRAND.creator}
+              Windows first · macOS and Linux builds in preparation · Created by {BRAND.creator}
             </p>
           </div>
           <FacePreview />
@@ -191,6 +203,40 @@ export function HomePage() {
               </div>
             ))}
           </div>
+        </section>
+
+        <section className="space-y-8">
+          <SectionHead eyebrow="Voice first" title="Say it. ONYX is built to listen.">
+            Four ways of working are designed around speaking, with typing and clicking always there as an
+            alternative. Each one is marked with what exists today.
+          </SectionHead>
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {VOICE_MODES.map((mode) => (
+              <div key={mode.title} className={`${card} flex flex-col gap-3 p-6`}>
+                <div className="flex items-center justify-between gap-3">
+                  <Mic className="size-4 shrink-0 text-cyan" />
+                  <StatusTag status={mode.status} />
+                </div>
+                <h3 className="font-display text-lg font-semibold text-foreground">{mode.title}</h3>
+                <p className="font-display text-sm text-foreground/90 italic">{mode.say}</p>
+                <p className="text-sm leading-relaxed text-muted-foreground">{mode.body}</p>
+              </div>
+            ))}
+          </div>
+          <p className="max-w-3xl text-xs leading-relaxed text-muted-foreground">
+            Nothing on this page listens to you: the examples are illustrations. Voice works only inside the installed
+            desktop app.
+          </p>
+        </section>
+
+        <section className="space-y-8">
+          <SectionHead eyebrow="Online or offline" title="You choose where the thinking happens">
+            A switch in the app sets the mode, and ONYX always shows which provider is answering.
+          </SectionHead>
+          <AiModeCards />
+          <SiteLink to="download" className="inline-flex items-center gap-1.5 text-sm text-cyan hover:underline">
+            What to install for offline AI <ArrowRight className="size-3.5" />
+          </SiteLink>
         </section>
 
         <section className="space-y-8">
@@ -260,6 +306,29 @@ export function HomePage() {
           <FaqList />
         </section>
       </div>
+    </div>
+  );
+}
+
+const MODE_ICONS = [Cloud, HardDrive, Shuffle];
+
+function AiModeCards() {
+  return (
+    <div className="grid gap-5 md:grid-cols-3">
+      {AI_MODES.map((mode, i) => {
+        const Icon = MODE_ICONS[i] ?? Cloud;
+        return (
+          <div key={mode.title} className={`${card} space-y-3 p-6`}>
+            <Icon className="size-5 text-cyan" />
+            <h3 className="font-display text-lg font-semibold text-foreground">{mode.title} mode</h3>
+            <p className="text-sm leading-relaxed text-muted-foreground">{mode.body}</p>
+            <p className="border-t border-border pt-3 text-xs text-foreground/90">
+              <span className="text-muted-foreground">You need: </span>
+              {mode.needs}
+            </p>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -389,6 +458,12 @@ export function PreviewPage() {
             ))}
           </ul>
         </div>
+      </section>
+      <section className={`${card} flex flex-col items-start justify-between gap-4 p-6 md:flex-row md:items-center`}>
+        <p className="text-sm text-muted-foreground">Looking for pictures of the real application?</p>
+        <SiteLink to="screenshots" className={quietBtn}>
+          Screenshots <ArrowRight className="size-4" />
+        </SiteLink>
       </section>
       <section className="space-y-6">
         <SectionHead eyebrow="Workspace" title="The desktop layout">
@@ -608,132 +683,244 @@ export function SupportPage() {
   );
 }
 
-const OS_ORDER: OsId[] = ["windows", "mac", "linux", "android"];
+function TargetCard({ target, state, mine }: { target: DownloadTarget; state: ReleaseState; mine: boolean }) {
+  const choice = state.status === "ready" ? pickTargetDownload(state.releases, target.id) : null;
+  return (
+    <article className={`${card} flex flex-col gap-4 p-6 ${mine ? "border-cyan/60" : ""}`}>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h3 className="font-display text-lg font-semibold text-foreground">{target.name}</h3>
+          <div className="font-mono text-xs text-cyan">{target.file}</div>
+        </div>
+        {mine ? (
+          <span className="shrink-0 rounded-full border border-cyan/40 px-2 py-0.5 text-[11px] text-cyan">
+            Your system
+          </span>
+        ) : null}
+      </div>
+
+      <div aria-live="polite" className="space-y-3">
+        {target.kind === "future" ? (
+          <div className="inline-flex items-center gap-2 rounded-full border border-border px-3 py-1 text-xs text-muted-foreground">
+            <Clock className="size-3.5" />
+            Coming later
+          </div>
+        ) : state.status === "loading" ? (
+          <p className="text-sm text-muted-foreground">Checking GitHub…</p>
+        ) : state.status === "error" ? (
+          <p className="text-sm text-muted-foreground">
+            The release list could not be read right now, so no download is offered.
+          </p>
+        ) : choice ? (
+          <>
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
+              <dt className="text-muted-foreground">Version</dt>
+              <dd className="font-mono text-foreground">
+                {choice.release.tag}
+                {choice.release.prerelease ? " · beta" : ""}
+              </dd>
+              {choice.asset.sizeBytes > 0 ? (
+                <>
+                  <dt className="text-muted-foreground">Size</dt>
+                  <dd className="text-foreground">{formatSize(choice.asset.sizeBytes)}</dd>
+                </>
+              ) : null}
+              <dt className="text-muted-foreground">Published</dt>
+              <dd className="text-foreground">{formatDate(choice.release.publishedAt)}</dd>
+            </dl>
+            <a href={choice.asset.url} className={`${primaryBtn} w-full`}>
+              <Download className="size-4 shrink-0" />
+              <span className="min-w-0 truncate">Download {choice.asset.name}</span>
+            </a>
+            <External
+              href={choice.release.pageUrl}
+              className="inline-flex items-center gap-1.5 text-xs text-cyan underline-offset-4 hover:underline"
+            >
+              Release notes
+            </External>
+          </>
+        ) : (
+          <div className="inline-flex items-center gap-2 rounded-full border border-border px-3 py-1 text-xs text-muted-foreground">
+            <Clock className="size-3.5" />
+            Release not available yet
+          </div>
+        )}
+      </div>
+
+      <div className="mt-auto space-y-2 border-t border-border pt-4 text-sm leading-relaxed text-muted-foreground">
+        <p>
+          <span className="text-foreground">Requires: </span>
+          {target.requirements}
+        </p>
+        <p>
+          <span className="text-foreground">{target.kind === "future" ? "Note: " : "Install: "}</span>
+          {target.install}
+        </p>
+      </div>
+    </article>
+  );
+}
 
 export function DownloadPage() {
   const state = useReleases();
-  const [os, setOs] = useState<OsId>("windows");
+  const [os, setOs] = useState<OsId | null>(null);
 
   useEffect(() => {
     setOs(detectOs(window.navigator.userAgent));
   }, []);
 
-  const platform = PLATFORMS.find((p) => p.os === os);
-  const choice = state.status === "ready" ? pickDownload(state.releases, os) : null;
+  const latest = state.status === "ready" ? latestRelease(state.releases) : null;
 
   return (
     <Page>
-      <PageIntro eyebrow="Download" title="Download ONYX">
-        Choose your operating system. Only installers that have really been published are offered here, straight from
-        GitHub Releases. No account is needed.
+      <PageIntro eyebrow="Downloads and requirements" title="Download ONYX">
+        Every button on this page leads to a real file on GitHub Releases or to an official download page. Where an
+        installer has not been published, the card says so. No account is needed.
       </PageIntro>
 
-      <section className="grid gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,0.7fr)]">
-        <div className={`${card} space-y-6 p-6 sm:p-8`}>
-          <div role="tablist" aria-label="Operating system" className="flex flex-wrap gap-2">
-            {OS_ORDER.map((id) => {
-              const p = PLATFORMS.find((x) => x.os === id);
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  role="tab"
-                  aria-selected={os === id}
-                  onClick={() => setOs(id)}
-                  className={`rounded-lg border px-4 py-2 text-sm transition-colors ${
-                    os === id
-                      ? "border-cyan bg-cyan/10 text-foreground"
-                      : "border-border text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  {p?.name ?? id}
-                </button>
-              );
-            })}
-          </div>
-
-          <div role="tabpanel" aria-live="polite" className="space-y-5 border-t border-border pt-6">
-            <h2 className="font-display text-2xl font-semibold text-foreground">
-              ONYX for {platform?.name ?? os}
-            </h2>
-
-            {state.status === "loading" && (
-              <p className="text-sm text-muted-foreground">Checking GitHub for a published installer…</p>
-            )}
-
-            {state.status === "error" && (
-              <div className="space-y-4">
-                <p className="text-sm leading-relaxed text-muted-foreground">
-                  The release list could not be read from GitHub right now, so no download is offered here. You can
-                  check the releases page yourself.
-                </p>
-                <External href={BRAND.releasesUrl}>Open releases on GitHub</External>
-              </div>
-            )}
-
-            {state.status === "ready" && choice && (
-              <div className="space-y-4">
-                <p className="text-sm text-muted-foreground">
-                  Version <span className="font-mono text-foreground">{choice.release.tag}</span>
-                  {choice.release.prerelease ? " (beta)" : ""} · published {formatDate(choice.release.publishedAt)}
-                </p>
-                <a href={choice.asset.url} className={primaryBtn}>
-                  <Download className="size-4" />
-                  Download {choice.asset.name}
-                  {choice.asset.sizeBytes > 0 ? ` · ${formatSize(choice.asset.sizeBytes)}` : ""}
-                </a>
-                {choice.release.notes ? (
-                  <div className="space-y-2 rounded-lg border border-border bg-background p-4">
-                    <div className="font-mono text-xs tracking-widest text-muted-foreground uppercase">
-                      Release notes
-                    </div>
-                    <p className="text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground">
-                      {choice.release.notes}
-                    </p>
-                  </div>
-                ) : null}
-              </div>
-            )}
-
-            {state.status === "ready" && !choice && (
-              <div className="space-y-4">
-                <div className="inline-flex items-center gap-2 rounded-full border border-border px-3 py-1 text-xs text-muted-foreground">
-                  <Clock className="size-3.5" />
-                  Release not available yet
-                </div>
-                <p className="text-sm leading-relaxed text-muted-foreground">
-                  No {platform?.file ?? "installer"} for {platform?.name ?? os} has been published yet.{" "}
-                  {platform?.note} A download button will appear here as soon as a real installer exists.
-                </p>
-                <External href={BRAND.releasesUrl}>Watch releases on GitHub</External>
-              </div>
-            )}
-          </div>
+      <section className="space-y-6">
+        <SectionHead eyebrow="The application" title="ONYX for your computer" />
+        <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+          {DOWNLOAD_TARGETS.map((target) => (
+            <TargetCard key={target.id} target={target} state={state} mine={os === target.os} />
+          ))}
         </div>
-
-        <div className="space-y-6">
-          <div className={`${card} space-y-3 p-6`}>
-            <h2 className="font-display text-base font-semibold text-foreground">Windows requirements</h2>
-            <dl className="divide-y divide-border text-sm">
-              {REQUIREMENTS.map(([k, v]) => (
-                <div key={k} className="grid gap-1 py-2.5 sm:grid-cols-[130px_minmax(0,1fr)]">
-                  <dt className="text-muted-foreground">{k}</dt>
-                  <dd className="text-foreground">{v}</dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-          <div className={`${card} space-y-3 p-6`}>
-            <h2 className="font-display text-base font-semibold text-foreground">After downloading</h2>
-            <p className="text-sm leading-relaxed text-muted-foreground">
-              Run the installer, open ONYX, then connect an AI provider or a local model inside the app.
-            </p>
-            <SiteLink to="how-it-works" className="inline-flex items-center gap-1.5 text-sm text-cyan hover:underline">
-              How it works <ArrowRight className="size-3.5" />
-            </SiteLink>
-          </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <External href={BRAND.releasesUrl}>All releases on GitHub</External>
+          <SiteLink to="changelog" className={quietBtn}>
+            Changelog
+          </SiteLink>
         </div>
       </section>
+
+      {latest?.notes ? (
+        <section className={`${card} space-y-3 p-6 sm:p-8`}>
+          <Eyebrow>Release notes · {latest.tag}</Eyebrow>
+          <p className="text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground">{latest.notes}</p>
+        </section>
+      ) : null}
+
+      <section className="space-y-6">
+        <SectionHead eyebrow="What else you need" title="Online AI or offline AI">
+          ONYX needs a language model to think with. Which extra software you need depends on where that model runs.
+        </SectionHead>
+        <AiModeCards />
+      </section>
+
+      <section className="space-y-6">
+        <SectionHead eyebrow="For offline AI" title="Local model runtimes">
+          Install one of these, not both, and download at least one model with it. Downloading a model needs
+          internet; using a model you already downloaded works with no connection. ONYX never downloads or installs
+          other software for you.
+        </SectionHead>
+        <div className="grid gap-5 lg:grid-cols-2">
+          {DEPENDENCIES.map((dep) => (
+            <article key={dep.name} className={`${card} flex flex-col gap-4 p-6 sm:p-8`}>
+              <h3 className="font-display text-xl font-semibold text-foreground">{dep.name}</h3>
+              <p className="text-sm leading-relaxed text-muted-foreground">{dep.summary}</p>
+              <ol className="list-decimal space-y-2 pl-5 text-sm leading-relaxed text-muted-foreground marker:text-cyan">
+                {dep.steps.map((step) => (
+                  <li key={step}>{step}</li>
+                ))}
+              </ol>
+              <div className="mt-auto pt-2">
+                <External href={dep.url}>{dep.urlLabel}</External>
+              </div>
+            </article>
+          ))}
+        </div>
+        <div className={`${card} space-y-2 p-6`}>
+          <h3 className="font-display text-base font-semibold text-foreground">About voice when offline</h3>
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            Ollama and LM Studio run language models only. They do not add speech recognition or a speaking voice.
+            ONYX speaks with the voices already installed on your computer, and its own local speech recognition
+            engine is still in development, so listening is not available offline yet.
+          </p>
+        </div>
+      </section>
+
+      <section className="grid gap-6 lg:grid-cols-2">
+        <div className={`${card} space-y-3 p-6`}>
+          <h2 className="font-display text-base font-semibold text-foreground">Minimum requirements (Windows)</h2>
+          <dl className="divide-y divide-border text-sm">
+            {REQUIREMENTS.map(([k, v]) => (
+              <div key={k} className="grid gap-1 py-2.5 sm:grid-cols-[130px_minmax(0,1fr)]">
+                <dt className="text-muted-foreground">{k}</dt>
+                <dd className="text-foreground">{v}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+        <div className={`${card} space-y-3 p-6`}>
+          <h2 className="font-display text-base font-semibold text-foreground">After downloading</h2>
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            Install and open ONYX, then choose a mode and connect an AI provider or a local model inside the app. The
+            app shows whether Ollama or LM Studio is installed and running, and whether a model is ready.
+          </p>
+          <SiteLink to="how-it-works" className="inline-flex items-center gap-1.5 text-sm text-cyan hover:underline">
+            How it works <ArrowRight className="size-3.5" />
+          </SiteLink>
+        </div>
+      </section>
+    </Page>
+  );
+}
+
+export function ScreenshotsPage() {
+  return (
+    <Page>
+      <PageIntro eyebrow="Screenshots" title="ONYX on screen">
+        No screenshots of a released build have been published yet, and this page will not show mock-ups dressed up
+        as the real thing. Real screenshots are added with the first release.
+      </PageIntro>
+      <section className={`${card} flex flex-col items-start gap-4 p-6 sm:p-8`}>
+        <div className="inline-flex items-center gap-2 rounded-full border border-border px-3 py-1 text-xs text-muted-foreground">
+          <Clock className="size-3.5" />
+          Screenshots not available yet
+        </div>
+        <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+          Until then, the product preview shows the real digital face from the app and a labelled illustration of the
+          workspace layout.
+        </p>
+        <SiteLink to="preview" className={quietBtn}>
+          Product preview <ArrowRight className="size-4" />
+        </SiteLink>
+      </section>
+      <section className="space-y-6">
+        <SectionHead eyebrow="Illustration" title="The planned workspace layout" />
+        <AppPreview />
+      </section>
+      <DownloadCta />
+    </Page>
+  );
+}
+
+export function LegalPage({ doc }: { doc: "privacy" | "terms" }) {
+  const sections = doc === "privacy" ? PRIVACY : TERMS;
+  return (
+    <Page>
+      <PageIntro eyebrow="Legal" title={doc === "privacy" ? "Privacy Policy" : "Terms of Service"}>
+        Last updated {LEGAL_UPDATED}. Written in plain language for the ONYX website and the ONYX desktop
+        application.
+      </PageIntro>
+      <div className="max-w-3xl space-y-6">
+        {sections.map((section) => (
+          <section key={section.title} className={`${card} space-y-3 p-6 sm:p-8`}>
+            <h2 className="font-display text-xl font-semibold text-foreground">{section.title}</h2>
+            {section.paragraphs.map((p) => (
+              <p key={p} className="text-sm leading-relaxed text-muted-foreground">
+                {p}
+              </p>
+            ))}
+          </section>
+        ))}
+        <SiteLink
+          to={doc === "privacy" ? "terms" : "privacy"}
+          className="inline-flex items-center gap-1.5 text-sm text-cyan hover:underline"
+        >
+          {doc === "privacy" ? "Terms of Service" : "Privacy Policy"} <ArrowRight className="size-3.5" />
+        </SiteLink>
+      </div>
     </Page>
   );
 }

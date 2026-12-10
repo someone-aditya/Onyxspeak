@@ -9,6 +9,7 @@ export const PAGE_PATHS = {
   features: "/features",
   "how-it-works": "/how-it-works",
   preview: "/preview",
+  screenshots: "/screenshots",
   docs: "/docs",
   changelog: "/changelog",
   about: "/about",
@@ -16,6 +17,8 @@ export const PAGE_PATHS = {
   download: "/download",
   login: "/login",
   signup: "/signup",
+  privacy: "/privacy",
+  terms: "/terms",
 } as const satisfies Record<PageId, string>;
 
 function renderLink({ to, className, children, onClick, current }: SiteLinkProps) {

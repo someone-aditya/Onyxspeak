@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseReleases, pickDownload } from "@/components/site/releases";
+import { parseReleases, pickDownload, pickTargetDownload } from "@/components/site/releases";
 
 const asset = (name: string, state = "uploaded") => ({
   name,
@@ -46,5 +46,31 @@ describe("download availability", () => {
     const stable = release("v1.0.0", { assets: [asset("ONYX-stable.exe")] });
     expect(pickDownload(parseReleases([beta, stable]), "windows")?.asset.name).toBe("ONYX-stable.exe");
     expect(pickDownload(parseReleases([beta]), "windows")?.release.prerelease).toBe(true);
+  });
+
+  it("gives each download card only its own published file", () => {
+    const releases = parseReleases([
+      release("v1.0.0", {
+        assets: [
+          asset("ONYX-Setup-1.0.0-win-x64.exe"),
+          asset("ONYX-Setup-1.0.0-win-x64.exe.blockmap"),
+          asset("ONYX-1.0.0-mac-arm64.dmg"),
+          asset("ONYX-1.0.0-linux-x86_64.AppImage"),
+          asset("latest.yml"),
+        ],
+      }),
+    ]);
+    expect(pickTargetDownload(releases, "windows")?.asset.name).toBe("ONYX-Setup-1.0.0-win-x64.exe");
+    expect(pickTargetDownload(releases, "mac-arm")?.asset.name).toBe("ONYX-1.0.0-mac-arm64.dmg");
+    expect(pickTargetDownload(releases, "linux-appimage")?.asset.name).toBe("ONYX-1.0.0-linux-x86_64.AppImage");
+    // Nothing published for these: no button, never another system's file.
+    expect(pickTargetDownload(releases, "mac-intel")).toBeNull();
+    expect(pickTargetDownload(releases, "linux-deb")).toBeNull();
+    expect(pickTargetDownload(releases, "android")).toBeNull();
+  });
+
+  it("never offers a file GitHub has not finished uploading on a download card", () => {
+    const releases = parseReleases([release("v1.0.0", { assets: [asset("ONYX-1.0.0-mac-x64.dmg", "starter")] })]);
+    expect(pickTargetDownload(releases, "mac-intel")).toBeNull();
   });
 });

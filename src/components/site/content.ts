@@ -8,7 +8,7 @@ export const BRAND = {
   creatorBio:
     "Aditya Singh is an aspiring technology creator with a passion for artificial intelligence, software development and innovative digital experiences. He enjoys turning ambitious ideas into reality through technology, creativity and experimentation. ONYX is one of his visions: an intelligent personal assistant designed to bring the future of human-computer interaction closer.",
   summary:
-    "ONYX is a personal AI assistant that lives on your computer as a real desktop application. Connect the AI provider you choose, or run a local model, and talk to an assistant with a face, a voice and a memory you control.",
+    "ONYX is a voice-first personal AI assistant that lives on your computer as a real desktop application. It is being built so you can talk to it, dictate to it and tell it what to do, using the AI provider you choose or a model that runs entirely on your own machine.",
   repo: "someone-aditya/OnyxAI",
   repoUrl: "https://github.com/someone-aditya/OnyxAI",
   releasesUrl: "https://github.com/someone-aditya/OnyxAI/releases",
@@ -21,20 +21,23 @@ export type PageId =
   | "features"
   | "how-it-works"
   | "preview"
+  | "screenshots"
   | "docs"
   | "changelog"
   | "about"
   | "support"
   | "download"
   | "login"
-  | "signup";
+  | "signup"
+  | "privacy"
+  | "terms";
 
 export const PAGE_META: Record<PageId, { label: string; title: string; description: string }> = {
   home: {
     label: "Home",
     title: "ONYX — Personal AI Desktop Assistant",
     description:
-      "Beyond Commands. Beyond Ordinary. ONYX is a personal AI assistant for your desktop, created by Aditya Singh.",
+      "Beyond Commands. Beyond Ordinary. ONYX is a voice-first personal AI assistant for your desktop, created by Aditya Singh.",
   },
   features: {
     label: "Features",
@@ -49,10 +52,16 @@ export const PAGE_META: Record<PageId, { label: string; title: string; descripti
       "Download ONYX, install it, connect an AI provider or a local model, and start talking to your assistant.",
   },
   preview: {
-    label: "Preview",
+    label: "Product",
     title: "Product Preview — ONYX",
     description:
       "A look at the ONYX desktop application: the digital face, the assistant and the workspace layout.",
+  },
+  screenshots: {
+    label: "Screenshots",
+    title: "Screenshots — ONYX",
+    description:
+      "Screenshots of the ONYX desktop application. Real screenshots are added when a release is published.",
   },
   docs: {
     label: "Documentation",
@@ -76,10 +85,10 @@ export const PAGE_META: Record<PageId, { label: string; title: string; descripti
     description: "Get help with ONYX, report a problem or suggest a feature.",
   },
   download: {
-    label: "Download",
-    title: "Download ONYX",
+    label: "Downloads",
+    title: "Downloads and requirements — ONYX",
     description:
-      "Download the ONYX desktop application. Installers are listed here as soon as a release is published.",
+      "Download the ONYX desktop application for Windows, macOS and Linux, and see what you need for online and offline AI, including Ollama and LM Studio.",
   },
   login: {
     label: "Login",
@@ -91,12 +100,24 @@ export const PAGE_META: Record<PageId, { label: string; title: string; descripti
     title: "Sign Up — ONYX",
     description: "ONYX accounts are optional and not open yet. You never need one to download ONYX.",
   },
+  privacy: {
+    label: "Privacy Policy",
+    title: "Privacy Policy — ONYX",
+    description: "What the ONYX website and the ONYX desktop application do, and do not do, with your data.",
+  },
+  terms: {
+    label: "Terms of Service",
+    title: "Terms of Service — ONYX",
+    description: "The terms for using the ONYX website and the ONYX desktop application.",
+  },
 };
 
 export const MAIN_NAV: PageId[] = [
   "home",
   "features",
   "how-it-works",
+  "preview",
+  "download",
   "docs",
   "changelog",
   "about",
@@ -117,8 +138,8 @@ export const FEATURE_GROUPS: Array<{ title: string; intro: string; features: Fea
     intro: "Talk or type. ONYX answers through the model you picked, and shows you when something goes wrong.",
     features: [
       {
-        title: "Text and voice conversation",
-        body: "Chat with streaming replies, speak to ONYX and hear it answer. Stop a reply or interrupt speech at any time.",
+        title: "Conversation with spoken replies",
+        body: "Chat with streaming replies and hear ONYX answer aloud in a voice and speed you choose. Stop a reply or its speech at any time.",
         status: "alpha",
       },
       {
@@ -139,6 +160,43 @@ export const FEATURE_GROUPS: Array<{ title: string; intro: string; features: Fea
     ],
   },
   {
+    title: "Voice first",
+    intro:
+      "ONYX is designed to be used by speaking. Spoken replies work today; listening needs a speech engine that runs on your computer, which is the next thing being built.",
+    features: [
+      {
+        title: "Hands-free conversation and interruption",
+        body: "Talk naturally and cut in while ONYX is speaking. It stops, listens and answers the new instruction, without mistaking its own voice for yours.",
+        status: "planned",
+      },
+      {
+        title: "Dictation",
+        body: "Speak for as long as you like and get an editable document: emails, essays, notes and reports, with punctuation, paragraphs, pause, resume, copy, save and export.",
+        status: "planned",
+      },
+      {
+        title: "Voice commands",
+        body: "Say \"Open Settings\", \"Switch to Offline Mode\" or \"Stop everything\" to move around ONYX and control supported functions.",
+        status: "planned",
+      },
+      {
+        title: "Creation by voice",
+        body: "Describe a website, document or app. ONYX asks what it needs to know, shows a plan, and builds only the steps you approve.",
+        status: "planned",
+      },
+      {
+        title: "Wake word and background listening",
+        body: "An optional wake phrase detected on your computer, with a clear indicator whenever the microphone is active. Audio is never sent to a cloud service to wait for it.",
+        status: "planned",
+      },
+      {
+        title: "Local speech engines",
+        body: "Speech recognition and speech synthesis that run on your computer, so voice works with no internet. Each engine shows its own status, separate from the language model.",
+        status: "planned",
+      },
+    ],
+  },
+  {
     title: "Your choice of AI",
     intro: "ONYX does not ship with a hidden model. You decide which provider it uses, and it never switches to a paid model on its own.",
     features: [
@@ -150,6 +208,16 @@ export const FEATURE_GROUPS: Array<{ title: string; intro: string; features: Fea
       {
         title: "Ollama and LM Studio",
         body: "Run models on your own computer and keep working with no internet connection.",
+        status: "alpha",
+      },
+      {
+        title: "Online, Offline and Auto modes",
+        body: "A visible switch. Offline mode refuses every cloud provider even while Wi-Fi is on. Auto moves to a local model only if you allowed that fallback.",
+        status: "alpha",
+      },
+      {
+        title: "Local runtime check",
+        body: "ONYX shows whether Ollama or LM Studio is installed, whether its server is running and whether a model is ready, with a button to the official download page.",
         status: "alpha",
       },
       {
@@ -205,11 +273,15 @@ export const FEATURE_GROUPS: Array<{ title: string; intro: string; features: Fea
 export const HIGHLIGHTS: Array<{ title: string; body: string }> = [
   {
     title: "A real desktop app",
-    body: "ONYX installs on your computer. It is not a chat page in a browser tab.",
+    body: "ONYX installs on your computer and stays available from the system tray. It is not a chat page in a browser tab.",
   },
   {
-    title: "A face and a voice",
-    body: "A digital human presence that listens, thinks and speaks with you.",
+    title: "Built around your voice",
+    body: "Conversation, dictation, commands and creation are designed to be spoken. Typing and clicking always remain.",
+  },
+  {
+    title: "A face that answers",
+    body: "A digital human presence that thinks and speaks with you, on ordinary computers.",
   },
   {
     title: "Your model, your key",
@@ -225,7 +297,244 @@ export const HIGHLIGHTS: Array<{ title: string; body: string }> = [
   },
   {
     title: "Works offline",
-    body: "With a local model, conversations never leave your machine.",
+    body: "In Offline mode with a local model, conversations never leave your machine.",
+  },
+];
+
+export const VOICE_MODES: Array<{ title: string; say: string; body: string; status: FeatureStatus }> = [
+  {
+    title: "Conversation",
+    say: "\u201cExplain that in simpler words.\u201d",
+    body: "Talk with ONYX and hear it answer. Today you type and ONYX speaks; hands-free listening and interrupting it mid-sentence are being built.",
+    status: "alpha",
+  },
+  {
+    title: "Dictation",
+    say: "\u201cStart dictation. Write an email to my teacher\u2026\u201d",
+    body: "Keep speaking and ONYX writes an editable document, without stopping when you pause to think.",
+    status: "planned",
+  },
+  {
+    title: "Command",
+    say: "\u201cSwitch to Offline Mode.\u201d",
+    body: "Move around ONYX and control supported functions of your computer by saying what you want.",
+    status: "planned",
+  },
+  {
+    title: "Creation",
+    say: "\u201cCreate a modern portfolio website.\u201d",
+    body: "Describe what you want made. ONYX plans it, asks before acting and gives you the real files.",
+    status: "planned",
+  },
+];
+
+export const AI_MODES: Array<{ title: string; needs: string; body: string }> = [
+  {
+    title: "Online",
+    needs: "Your own API key. No Ollama or LM Studio needed.",
+    body: "ONYX uses the cloud provider you configured, such as Google Gemini. Your messages go to that provider under its terms.",
+  },
+  {
+    title: "Offline",
+    needs: "Ollama or LM Studio, plus one downloaded model.",
+    body: "ONYX uses local models only. No prompt, conversation, file or audio is sent to a cloud AI provider, even when Wi-Fi is on.",
+  },
+  {
+    title: "Auto",
+    needs: "A cloud provider, and optionally a local model.",
+    body: "ONYX uses your online model while it is reachable. It moves to a local model only if you switched that fallback on, and never to a paid model by itself.",
+  },
+];
+
+export type TargetId = "windows" | "mac-arm" | "mac-intel" | "linux-appimage" | "linux-deb" | "android";
+
+export interface DownloadTarget {
+  id: TargetId;
+  os: "windows" | "mac" | "linux" | "android";
+  name: string;
+  file: string;
+  requirements: string;
+  install: string;
+  // "release": built by the release workflow, offered once a file is published.
+  // "future": nothing is built for it yet.
+  kind: "release" | "future";
+}
+
+export const DOWNLOAD_TARGETS: DownloadTarget[] = [
+  {
+    id: "windows",
+    os: "windows",
+    name: "Windows",
+    file: ".exe installer",
+    requirements: "Windows 10 (21H2 or later) or Windows 11, 64-bit.",
+    install:
+      "Run the installer and follow the steps. ONYX is not code-signed yet, so Windows may warn about an unknown publisher: choose More info, then Run anyway.",
+    kind: "release",
+  },
+  {
+    id: "mac-arm",
+    os: "mac",
+    name: "macOS · Apple Silicon",
+    file: ".dmg",
+    requirements: "A Mac with an M-series chip, macOS 11 or later.",
+    install:
+      "Open the .dmg and drag ONYX to Applications. The build is not notarised yet, so the first time, right-click ONYX and choose Open.",
+    kind: "release",
+  },
+  {
+    id: "mac-intel",
+    os: "mac",
+    name: "macOS · Intel",
+    file: ".dmg",
+    requirements: "A Mac with an Intel processor, macOS 11 or later.",
+    install:
+      "Open the .dmg and drag ONYX to Applications. The build is not notarised yet, so the first time, right-click ONYX and choose Open.",
+    kind: "release",
+  },
+  {
+    id: "linux-appimage",
+    os: "linux",
+    name: "Linux · AppImage",
+    file: ".AppImage",
+    requirements: "A 64-bit desktop Linux distribution.",
+    install: "Make the file executable (chmod +x) and run it. Nothing is installed system-wide.",
+    kind: "release",
+  },
+  {
+    id: "linux-deb",
+    os: "linux",
+    name: "Linux · .deb",
+    file: ".deb package",
+    requirements: "Debian, Ubuntu or a distribution based on them, 64-bit.",
+    install: "Install it with your software centre, or with apt from a terminal.",
+    kind: "release",
+  },
+  {
+    id: "android",
+    os: "android",
+    name: "Android",
+    file: ".apk",
+    requirements: "A separate mobile app. It has not been built yet.",
+    install: "The desktop app cannot run on Android. A download appears here only after a real Android app is published.",
+    kind: "future",
+  },
+];
+
+export interface Dependency {
+  name: string;
+  url: string;
+  urlLabel: string;
+  summary: string;
+  steps: string[];
+}
+
+export const DEPENDENCIES: Dependency[] = [
+  {
+    name: "Ollama",
+    url: "https://ollama.com/download",
+    urlLabel: "Official Ollama download page",
+    summary: "A small program that runs AI models on your computer and is controlled from a terminal. A good choice if you want the simplest setup.",
+    steps: [
+      "Open the official Ollama download page and install it for your system.",
+      "Open a terminal (on Windows: PowerShell) and download a model, for example: ollama pull llama3.2. This step needs internet and a few gigabytes of disk space.",
+      "Leave Ollama running. It normally starts by itself and sits in the system tray.",
+      "In ONYX, open AI Models. ONYX shows that Ollama is running and lists the model. Choose it and switch to Offline mode.",
+    ],
+  },
+  {
+    name: "LM Studio",
+    url: "https://lmstudio.ai/",
+    urlLabel: "Official LM Studio website",
+    summary: "A desktop program with its own window for finding, downloading and running AI models. A good choice if you prefer buttons to a terminal.",
+    steps: [
+      "Open the official LM Studio website, download it and install it.",
+      "In LM Studio, search for a model that fits your computer's memory and download it. This step needs internet.",
+      "Open the Developer tab in LM Studio, start the local server and load the model.",
+      "In ONYX, open AI Models. ONYX shows that the LM Studio server is running and lists the loaded model. Choose it and switch to Offline mode.",
+    ],
+  },
+];
+
+export const LEGAL_UPDATED = "10 December 2026";
+
+export const PRIVACY: Array<{ title: string; paragraphs: string[] }> = [
+  {
+    title: "The short version",
+    paragraphs: [
+      "This website has no accounts, no forms, no advertising and no analytics or tracking scripts. The ONYX desktop application keeps your conversations, memories and settings on your own computer and has no hidden telemetry.",
+    ],
+  },
+  {
+    title: "This website",
+    paragraphs: [
+      "The site does not ask for or store personal information. Login and Sign Up are not open, so nothing can be submitted there.",
+      "To show real releases, the Downloads and Changelog pages ask GitHub's public API for the list of ONYX releases directly from your browser. Fonts are loaded from Google Fonts. The site itself is served by a hosting provider. Like any web request, these reveal your IP address and browser type to GitHub, Google and the host, who handle them under their own privacy policies.",
+      "Download buttons link to files on GitHub Releases. Links to Ollama, LM Studio and AI providers lead to their own websites.",
+    ],
+  },
+  {
+    title: "The desktop application",
+    paragraphs: [
+      "Conversations, approved memories, backups and settings are stored in the ONYX data folder on your computer. You can inspect, export and delete them inside the app. ONYX remembers only what you approve.",
+      "API keys are encrypted with your operating system's credential protection and are never written to conversation history or logs.",
+      "In Online mode, the messages and attachments you send are transmitted to the AI provider you configured so it can answer, under that provider's terms and privacy policy. In Offline mode, ONYX uses local models only and sends no prompt, conversation, file or audio to a cloud AI provider.",
+      "The microphone is used only when you turn listening on, and the app shows when it is active. ONYX does not record in secret.",
+      "The app contacts GitHub to check for updates on the channel you chose.",
+    ],
+  },
+  {
+    title: "Children",
+    paragraphs: [
+      "ONYX is not directed at children under 13. AI providers you connect may set their own minimum age.",
+    ],
+  },
+  {
+    title: "Changes and contact",
+    paragraphs: [
+      "If this policy changes, the new version is published on this page with a new date. Questions can be raised as an issue on the ONYX GitHub repository; please do not include private information there.",
+    ],
+  },
+];
+
+export const TERMS: Array<{ title: string; paragraphs: string[] }> = [
+  {
+    title: "What ONYX is",
+    paragraphs: [
+      "ONYX is a personal AI assistant created by Aditya Singh and developed in the open on GitHub. It is alpha software: features can change, break or be removed. By downloading or using ONYX, or using this website, you accept these terms.",
+    ],
+  },
+  {
+    title: "No warranty",
+    paragraphs: [
+      "ONYX and this website are provided as they are, without warranty of any kind. To the extent the law allows, the creator is not liable for loss of data, costs or other damage arising from their use. Keep backups of anything important.",
+      "AI models can be wrong. Check anything that matters before relying on it.",
+    ],
+  },
+  {
+    title: "Your responsibilities",
+    paragraphs: [
+      "You are responsible for the AI providers you connect, for keeping your API keys private and for any charges those providers make. ONYX never selects a paid model for you.",
+      "You are responsible for the actions you approve. ONYX asks before it does anything consequential on your computer; read what it shows before confirming.",
+      "Do not use ONYX to break the law, to harm others or to get around the terms of the services you connect to it.",
+    ],
+  },
+  {
+    title: "Third-party software and services",
+    paragraphs: [
+      "Ollama, LM Studio, Google Gemini, OpenRouter, GitHub and other services are separate products with their own terms and licences. ONYX is not affiliated with them and never installs third-party software for you.",
+    ],
+  },
+  {
+    title: "Source code and name",
+    paragraphs: [
+      "Use of the source code is governed by the licence published in the GitHub repository. The ONYX name and identity belong to its creator.",
+    ],
+  },
+  {
+    title: "Changes",
+    paragraphs: [
+      "These terms may be updated as ONYX develops. The current version is always on this page with its date.",
+    ],
   },
 ];
 
@@ -250,9 +559,9 @@ export const STEPS: Array<{ title: string; body: string }> = [
 
 export const PLATFORMS: Array<{ os: "windows" | "mac" | "linux" | "android"; name: string; file: string; note: string }> = [
   { os: "windows", name: "Windows", file: ".exe installer", note: "Windows 10 and 11, 64-bit. First target." },
-  { os: "mac", name: "macOS", file: ".dmg", note: "Planned after Windows." },
-  { os: "linux", name: "Linux", file: "AppImage", note: "Planned after Windows." },
-  { os: "android", name: "Android", file: ".apk", note: "Planned for a later phase." },
+  { os: "mac", name: "macOS", file: ".dmg", note: "Apple Silicon and Intel. Build prepared, not published yet." },
+  { os: "linux", name: "Linux", file: "AppImage and .deb", note: "Build prepared, not published yet." },
+  { os: "android", name: "Android", file: ".apk", note: "A separate mobile app, planned for a later phase." },
 ];
 
 export const REQUIREMENTS: Array<[string, string]> = [
@@ -292,12 +601,20 @@ export const FAQ: Array<{ q: string; a: string }> = [
     a: "No. You can download and use ONYX without any account. Optional accounts for things like cloud backup may come later.",
   },
   {
+    q: "Do I need Ollama or LM Studio?",
+    a: "Only for offline AI. With a cloud provider such as Google Gemini you need neither. For Offline mode you need one of them, not both, plus at least one downloaded model. Downloading a model needs internet; using it afterwards does not.",
+  },
+  {
+    q: "Can I control ONYX with my voice?",
+    a: "That is what ONYX is designed for. In the current alpha ONYX speaks its replies and you type. Hands-free listening, dictation, voice commands and a wake word need a speech engine that runs on your computer, which is being built next. Installing Ollama or LM Studio does not add speech recognition or a voice.",
+  },
+  {
     q: "Is ONYX free?",
     a: "ONYX itself is open source. AI providers may charge for their models; with a local model through Ollama or LM Studio you pay nothing to a provider. ONYX never switches to a paid model without you choosing it.",
   },
   {
     q: "Which AI models does it use?",
-    a: "The ones you configure. The current alpha works with Google Gemini, Ollama and LM Studio. OpenRouter and custom OpenAI-compatible endpoints are planned.",
+    a: "The ones you configure. The current alpha works with Google Gemini, Ollama and LM Studio, and lets you switch between Online, Offline and Auto modes. OpenRouter and custom OpenAI-compatible endpoints are planned.",
   },
   {
     q: "Why does the Download page say an installer is not available?",
@@ -329,6 +646,34 @@ export const DOCS: Array<{ id: string; title: string; paragraphs: string[]; step
       { label: "Get a Gemini API key", url: "https://aistudio.google.com/apikey" },
       { label: "Ollama", url: "https://ollama.com/" },
       { label: "LM Studio", url: "https://lmstudio.ai/" },
+    ],
+  },
+  {
+    id: "modes",
+    title: "Online, Offline and Auto modes",
+    paragraphs: [
+      "The mode switch is always visible in the app, and ONYX shows which provider is answering.",
+      "Online uses your cloud provider. Offline uses local models only and refuses to contact a cloud AI provider, whether or not Wi-Fi is on. Auto uses your online model and moves to a local model only when the online one is unreachable and you have switched on local fallback.",
+    ],
+  },
+  {
+    id: "local-models",
+    title: "Set up a local model",
+    paragraphs: [
+      "For Offline mode you need either Ollama or LM Studio, not both, and at least one downloaded model. The Downloads page has step-by-step instructions for each.",
+      "Inside ONYX, AI Models shows whether each runtime is installed, whether its server is running and whether a model is ready. ONYX never downloads or installs them for you. Larger models need more memory: as a rough guide, small models run in 8 GB of RAM, and bigger ones need 16 GB or more.",
+    ],
+    links: [
+      { label: "Ollama download", url: "https://ollama.com/download" },
+      { label: "LM Studio", url: "https://lmstudio.ai/" },
+    ],
+  },
+  {
+    id: "voice",
+    title: "Voice",
+    paragraphs: [
+      "ONYX speaks its replies using the voices installed on your computer, and you can choose the voice and speed or mute it.",
+      "Listening, dictation, voice commands and the wake word depend on a speech recognition engine that runs locally. It is in development and is not part of the current alpha. A language model runtime such as Ollama does not provide speech recognition or speech synthesis.",
     ],
   },
   {
@@ -378,6 +723,18 @@ export const DOCS: Array<{ id: string; title: string; paragraphs: string[]; step
 ];
 
 export const DEV_HISTORY: Array<{ date: string; title: string; items: string[] }> = [
+  {
+    date: "2026-12-10",
+    title: "Download centre, AI modes and installers for three systems",
+    items: [
+      "Downloads page lists Windows, macOS (Apple Silicon and Intel) and Linux (AppImage and .deb) separately, each from real published files only.",
+      "Setup guides for Ollama and LM Studio, and an explanation of what online and offline AI need.",
+      "Desktop app: Online, Offline and Auto modes. Offline mode blocks every cloud provider inside the app's local service.",
+      "Desktop app: local runtime check for Ollama and LM Studio.",
+      "Release workflow builds Windows, macOS and Linux installers on their own GitHub runners.",
+      "Screenshots, Privacy Policy and Terms of Service pages.",
+    ],
+  },
   {
     date: "2026-12-10",
     title: "Website and desktop app separated",

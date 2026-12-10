@@ -4,9 +4,9 @@ import { BRAND, MAIN_NAV, PAGE_META, type PageId } from "./content";
 import { SiteLink } from "./link";
 
 const FOOTER: Array<{ title: string; pages: PageId[] }> = [
-  { title: "Product", pages: ["features", "how-it-works", "preview", "download"] },
+  { title: "Product", pages: ["features", "how-it-works", "preview", "screenshots", "download"] },
   { title: "Resources", pages: ["docs", "changelog", "support"] },
-  { title: "Project", pages: ["about", "login", "signup"] },
+  { title: "Project", pages: ["about", "login", "signup", "privacy", "terms"] },
 ];
 
 export function SiteLayout({ active, children }: { active: PageId | null; children: ReactNode }) {
@@ -25,7 +25,7 @@ export function SiteLayout({ active, children }: { active: PageId | null; childr
             {BRAND.name}
           </SiteLink>
 
-          <nav aria-label="Main" className="hidden items-center gap-6 text-sm text-muted-foreground xl:flex">
+          <nav aria-label="Main" className="hidden items-center gap-5 text-sm text-muted-foreground xl:flex">
             {MAIN_NAV.map((page) => (
               <SiteLink
                 key={page}
@@ -70,7 +70,7 @@ export function SiteLayout({ active, children }: { active: PageId | null; childr
         {open && (
           <nav aria-label="Mobile" className="border-t border-border bg-card px-5 py-3 xl:hidden">
             <div className="mx-auto grid max-w-7xl gap-1 sm:grid-cols-2">
-              {[...MAIN_NAV, "preview" as const, "login" as const, "signup" as const].map((page) => (
+              {[...MAIN_NAV, "screenshots" as const, "login" as const, "signup" as const].map((page) => (
                 <SiteLink
                   key={page}
                   to={page}
