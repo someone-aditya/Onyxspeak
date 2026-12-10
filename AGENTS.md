@@ -28,3 +28,12 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- This project is the official ONYX website only. The assistant, chat, workspace and anything that calls the ONYX local service belong to the desktop app in the GitHub repository, never here. Why: product rule from the owner.
+- Site pages, copy and release logic live in `src/components/site/` and are kept identical to `website/site/` in the GitHub repository: use only relative imports there and get page links through `SiteLink` (`link.tsx`), never the router directly. Why: the same files are built for GitHub Pages with hash routes.
+- Route files stay thin: `head: () => pageHead(<page>)` plus the page component from `src/components/site/pages.tsx`; titles and descriptions come from `PAGE_META` in `content.ts`. Why: one source of copy for both hosts.
+- Releases are fetched in the browser (`useReleases` in `releases.ts`), not in a loader or server function. Why: GitHub's anonymous rate limit is per address and the server shares one.
+- A download link is rendered only from an uploaded asset returned by `parseReleases`/`pickDownload`; keep `src/test/releases.test.ts` passing. Why: no fake installer links.
+- `DigitalHumanFace.tsx` is a browser-only three.js component: load it only through `FacePreview.tsx` (lazy, after mount). Why: SSR.

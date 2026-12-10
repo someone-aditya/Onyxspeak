@@ -1,0 +1,10 @@
+[
+  {"capability": "Official website pages", "source": "website/ (Vite SPA, GitHub Pages)", "outcome": "migrate", "status": "verified", "next_action": "none"},
+  {"capability": "Release-aware downloads", "source": "static text in MarketingPages", "outcome": "rebuilt against GitHub Releases API", "status": "verified", "next_action": "none; shows unavailable until a release is published"},
+  {"capability": "Browser-launched assistant workspace", "source": "src/App.tsx + website CTAs", "outcome": "removed on purpose (product rule)", "status": "verified", "next_action": "none"},
+  {"capability": "Website accounts (login/signup)", "source": "backend/routes/api.ts local JSON auth", "outcome": "not migrated; pages state accounts are not open", "status": "pending", "next_action": "user decides whether to open real accounts on Lovable Cloud"},
+  {"capability": "Support ticket form", "source": "POST /api/support/tickets (local JSON)", "outcome": "replaced by GitHub Issues links", "status": "verified", "next_action": "none"},
+  {"capability": "Desktop app (Electron) and its local service", "source": "desktop/, backend/", "outcome": "stays in the GitHub repository; repaired copy delivered as ZIP", "status": "verified", "next_action": "user pushes the ZIP contents to GitHub"},
+  {"capability": "GitHub Actions workflows", "source": ".github/workflows", "outcome": "repaired in the ZIP", "status": "pending", "next_action": "runs only on GitHub after push; Pages source must be GitHub Actions"},
+  {"capability": "Secrets", "source": "GEMINI_API_KEY (dev only)", "outcome": "not needed by the website", "status": "verified", "next_action": "none"}
+]
