@@ -1,9 +1,11 @@
+
 name: Build and Release ONYX Desktop (Windows & macOS)
 
 on:
   push:
     tags:
       - "v*"
+
   workflow_dispatch:
     inputs:
       release_tag:
@@ -15,8 +17,13 @@ permissions:
   contents: write
 
 jobs:
+  # --------------------------------------------------
+  # 1. TEST DESKTOP APPLICATION
+  # --------------------------------------------------
   test-desktop:
+    name: Test Desktop
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -26,8 +33,6 @@ jobs:
         with:
           node-version: "22"
 
-      # The desktop renderer reuses DigitalHumanFace from the root website source.
-      # Install root dependencies so imports from ../src can resolve in CI.
       - name: Install shared website dependencies
         run: npm install --legacy-peer-deps --no-audit --no-fund --prefer-online
 
@@ -35,18 +40,28 @@ jobs:
         working-directory: desktop
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
-        run: npm install
+        run: npm install --no-audit --no-fund
 
-      - name: Typecheck, test & build desktop bundle
+      - name: Typecheck desktop
         working-directory: desktop
-        run: |
-          npm run typecheck
-          npm run test
-          npm run build
+        run: npm run typecheck
 
+      - name: Run desktop tests
+        working-directory: desktop
+        run: npm run test
+
+      - name: Build desktop bundle
+        working-directory: desktop
+        run: npm run build
+
+  # --------------------------------------------------
+  # 2. BUILD WINDOWS INSTALLER
+  # --------------------------------------------------
   build-windows:
+    name: Build Windows Installer
     needs: test-desktop
     runs-on: windows-latest
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -56,35 +71,35 @@ jobs:
         with:
           node-version: "22"
 
-      # The desktop renderer reuses DigitalHumanFace from the root website source.
-      # Install root dependencies so imports from ../src can resolve in CI.
       - name: Install shared website dependencies
         run: npm install --legacy-peer-deps --no-audit --no-fund --prefer-online
 
       - name: Install desktop dependencies
         working-directory: desktop
-        run: npm install
+        run: npm install --no-audit --no-fund
 
-      - name: Build Windows NSIS installer (.exe)
+      - name: Build Windows NSIS installer
         working-directory: desktop
-        env:
-          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
-          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
-        run: npm run pack:win
+        run: npm run pack:win -- --publish never
 
-      - name: Upload Windows artifacts
+      - name: Upload Windows installer artifacts
         uses: actions/upload-artifact@v4
         with:
           name: onyx-windows-installers
-          if-no-files-found: warn
+          if-no-files-found: error
           path: |
             desktop/release/*.exe
             desktop/release/*.blockmap
             desktop/release/latest.yml
 
+  # --------------------------------------------------
+  # 3. BUILD MACOS INSTALLERS
+  # --------------------------------------------------
   build-macos:
+    name: Build macOS Installers
     needs: test-desktop
     runs-on: macos-latest
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -94,62 +109,64 @@ jobs:
         with:
           node-version: "22"
 
-      # The desktop renderer reuses DigitalHumanFace from the root website source.
-      # Install root dependencies so imports from ../src can resolve in CI.
       - name: Install shared website dependencies
         run: npm install --legacy-peer-deps --no-audit --no-fund --prefer-online
 
       - name: Install desktop dependencies
         working-directory: desktop
-        run: npm install
+        run: npm install --no-audit --no-fund
 
-      - name: Build macOS DMG installers (arm64 & x64)
+      - name: Build macOS DMG installers
         working-directory: desktop
-        env:
-          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: npm run pack:mac
+        run: npm run pack:mac -- --publish never
 
-      - name: Upload macOS artifacts
+      - name: Upload macOS installer artifacts
         uses: actions/upload-artifact@v4
         with:
           name: onyx-macos-installers
-          if-no-files-found: warn
+          if-no-files-found: error
           path: |
             desktop/release/*.dmg
             desktop/release/*.zip
             desktop/release/*.blockmap
             desktop/release/latest-mac.yml
 
+  # --------------------------------------------------
+  # 4. PUBLISH GITHUB RELEASE
+  # --------------------------------------------------
   publish-release:
-    needs: [build-windows, build-macos]
-    if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.release_tag != ''
+    name: Publish ONYX Release
+    needs:
+      - build-windows
+      - build-macos
+
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
+
     runs-on: ubuntu-latest
+
     steps:
-      - name: Download Windows artifacts
+      - name: Download Windows installers
         uses: actions/download-artifact@v4
         with:
           name: onyx-windows-installers
-          path: release-assets
+          path: release-assets/windows
 
-      - name: Download macOS artifacts
+      - name: Download macOS installers
         uses: actions/download-artifact@v4
         with:
           name: onyx-macos-installers
-          path: release-assets
+          path: release-assets/macos
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           repository: ${{ github.repository }}
-          tag_name: ${{ github.event.inputs.release_tag || github.ref_name }}
+          tag_name: ${{ inputs.release_tag || github.ref_name }}
           target_commitish: ${{ github.sha }}
-          name: ONYX ${{ github.event.inputs.release_tag || github.ref_name }}
+          name: ONYX ${{ inputs.release_tag || github.ref_name }}
           prerelease: true
           generate_release_notes: true
           fail_on_unmatched_files: true
           files: |
-            release-assets/*
+            release-assets/windows/*
+            release-assets/macos/*
