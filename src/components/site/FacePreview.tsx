@@ -40,7 +40,9 @@ export function FacePreview() {
         <span className="size-2.5 rounded-full bg-border" />
         <span className="size-2.5 rounded-full bg-border" />
         <span className="size-2.5 rounded-full bg-border" />
-        <span className="ml-3 font-mono text-[11px] tracking-widest text-muted-foreground">ONYX</span>
+        <span className="ml-3 font-mono text-[11px] tracking-widest text-muted-foreground">
+          ONYX
+        </span>
       </div>
       <div className="relative min-h-[340px] flex-1">
         {mounted ? (

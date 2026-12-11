@@ -1,8 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
-import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { ChevronDown, ChevronUp, Sliders } from 'lucide-react';
-import type { FaceCustomization, FaceState } from './face-types';
+import React, { useEffect, useRef, useState } from "react";
+import * as THREE from "three";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { ChevronDown, ChevronUp, Sliders } from "lucide-react";
+import type { FaceCustomization, FaceState } from "./face-types";
 
 interface DigitalHumanFaceProps {
   state: FaceState;
@@ -27,7 +27,7 @@ interface JawVertexBinding {
 function sculptHumanHeadVertex(nx: number, ny: number, nz: number): [number, number, number] {
   // Base cranial proportions (human head aspect ratio: width ~0.78, height ~1.12, depth ~0.92)
   let x = nx * 0.82;
-  let y = ny * 1.12;
+  const y = ny * 1.12;
   let z = nz * 0.92;
 
   // Taper lower face toward jawline and chin
@@ -100,59 +100,57 @@ function sculptHumanHeadVertex(nx: number, ny: number, nz: number): [number, num
 // Reusable module-scope math objects for zero-GC animation loop
 const _targetFaceColor = new THREE.Color();
 const _targetEyeColor = new THREE.Color();
-const _currentFaceColor = new THREE.Color('#E2E8F0');
-const _currentEyeColor = new THREE.Color('#38BDF8');
+const _currentFaceColor = new THREE.Color("#E2E8F0");
+const _currentEyeColor = new THREE.Color("#38BDF8");
 
-const STATE_METADATA: Record<
-  FaceState,
-  { label: string; accentHex: string; description: string }
-> = {
-  idle: {
-    label: 'Idle Presence',
-    accentHex: '#E2E8F0',
-    description: 'Calm breathing equilibrium & natural ocular tracking',
-  },
-  listening: {
-    label: 'Listening',
-    accentHex: '#38BDF8',
-    description: 'Microphone active — electric cyan acoustic focus',
-  },
-  thinking: {
-    label: 'Reasoning',
-    accentHex: '#38BDF8',
-    description: 'Neural particle lattice active during inference',
-  },
-  speaking: {
-    label: 'Speaking',
-    accentHex: '#E4E7EC',
-    description: 'Real-time jaw & lip kinematics synchronized to voice output',
-  },
-  happy: {
-    label: 'Composed Warmth',
-    accentHex: '#38BDF8',
-    description: 'Elevated zygomatic contour & bright iris response',
-  },
-  serious: {
-    label: 'Focused Precision',
-    accentHex: '#94A3B8',
-    description: 'Lowered supraorbital ridge & locked analytical gaze',
-  },
-  error: {
-    label: 'Diagnostic Alert',
-    accentHex: '#F87171',
-    description: 'Restrained warning illumination — awaiting attention',
-  },
-  executing: {
-    label: 'Task Execution',
-    accentHex: '#38BDF8',
-    description: 'Active multi-step workflow & collar ring rotation',
-  },
-  private: {
-    label: 'Private Mode',
-    accentHex: '#A78BFA',
-    description: 'Stealth violet enclave — local session isolation',
-  },
-};
+const STATE_METADATA: Record<FaceState, { label: string; accentHex: string; description: string }> =
+  {
+    idle: {
+      label: "Idle Presence",
+      accentHex: "#E2E8F0",
+      description: "Calm breathing equilibrium & natural ocular tracking",
+    },
+    listening: {
+      label: "Listening",
+      accentHex: "#38BDF8",
+      description: "Microphone active — electric cyan acoustic focus",
+    },
+    thinking: {
+      label: "Reasoning",
+      accentHex: "#38BDF8",
+      description: "Neural particle lattice active during inference",
+    },
+    speaking: {
+      label: "Speaking",
+      accentHex: "#E4E7EC",
+      description: "Real-time jaw & lip kinematics synchronized to voice output",
+    },
+    happy: {
+      label: "Composed Warmth",
+      accentHex: "#38BDF8",
+      description: "Elevated zygomatic contour & bright iris response",
+    },
+    serious: {
+      label: "Focused Precision",
+      accentHex: "#94A3B8",
+      description: "Lowered supraorbital ridge & locked analytical gaze",
+    },
+    error: {
+      label: "Diagnostic Alert",
+      accentHex: "#F87171",
+      description: "Restrained warning illumination — awaiting attention",
+    },
+    executing: {
+      label: "Task Execution",
+      accentHex: "#38BDF8",
+      description: "Active multi-step workflow & collar ring rotation",
+    },
+    private: {
+      label: "Private Mode",
+      accentHex: "#A78BFA",
+      description: "Stealth violet enclave — local session isolation",
+    },
+  };
 
 export const DigitalHumanFace: React.FC<DigitalHumanFaceProps> = ({
   state,
@@ -191,19 +189,21 @@ export const DigitalHumanFace: React.FC<DigitalHumanFaceProps> = ({
     // 1. Detect software WebGL renderer string per Three.js skill requirements
     let isSoftwareGl = false;
     try {
-      const probeCanvas = document.createElement('canvas');
-      const gl = probeCanvas.getContext('webgl2') || probeCanvas.getContext('webgl');
+      const probeCanvas = document.createElement("canvas");
+      const gl = probeCanvas.getContext("webgl2") || probeCanvas.getContext("webgl");
       if (!gl) {
-        setWebglFallback('Hardware WebGL acceleration unavailable — rendering precision 2D vector presence.');
+        setWebglFallback(
+          "Hardware WebGL acceleration unavailable — rendering precision 2D vector presence.",
+        );
         return;
       }
-      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      const ext = gl.getExtension("WEBGL_debug_renderer_info");
       const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
       const gpu = String(gl.getParameter(param));
-      gl.getExtension('WEBGL_lose_context')?.loseContext();
+      gl.getExtension("WEBGL_lose_context")?.loseContext();
       isSoftwareGl = /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
     } catch {
-      setWebglFallback('WebGL context blocked — rendering 2D vector fallback.');
+      setWebglFallback("WebGL context blocked — rendering 2D vector fallback.");
       return;
     }
 
@@ -212,10 +212,10 @@ export const DigitalHumanFace: React.FC<DigitalHumanFaceProps> = ({
       renderer = new THREE.WebGLRenderer({
         antialias: !isSoftwareGl,
         alpha: true,
-        powerPreference: 'high-performance',
+        powerPreference: "high-performance",
       });
     } catch {
-      setWebglFallback('Unable to initialize WebGLRenderer — fallback mode active.');
+      setWebglFallback("Unable to initialize WebGLRenderer — fallback mode active.");
       return;
     }
 
@@ -228,18 +228,18 @@ export const DigitalHumanFace: React.FC<DigitalHumanFaceProps> = ({
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
     renderer.setSize(width, height);
 
-    container.innerHTML = '';
+    container.innerHTML = "";
     container.appendChild(renderer.domElement);
 
     const onContextLost = (e: Event) => {
       e.preventDefault();
-      setWebglFallback('WebGL context suspended by display driver — fallback active.');
+      setWebglFallback("WebGL context suspended by display driver — fallback active.");
     };
     const onContextRestored = () => {
       setWebglFallback(null);
     };
-    renderer.domElement.addEventListener('webglcontextlost', onContextLost);
-    renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
+    renderer.domElement.addEventListener("webglcontextlost", onContextLost);
+    renderer.domElement.addEventListener("webglcontextrestored", onContextRestored);
 
     // 2. Scene, Camera, Studio Environment & Balanced 3-Point Lighting
     const scene = new THREE.Scene();
@@ -277,9 +277,14 @@ export const DigitalHumanFace: React.FC<DigitalHumanFaceProps> = ({
     rootGroup.add(headGroup);
 
     // Part A: Sculpted Human Head Geometry (Subdivided Icosahedron deformed to human anatomy)
-    const detailLevel = customRef.current.particleDensity === 'low' ? 3 : customRef.current.particleDensity === 'high' ? 5 : 4;
+    const detailLevel =
+      customRef.current.particleDensity === "low"
+        ? 3
+        : customRef.current.particleDensity === "high"
+          ? 5
+          : 4;
     const headGeo = new THREE.IcosahedronGeometry(1.0, detailLevel);
-    const posAttr = headGeo.getAttribute('position');
+    const posAttr = headGeo.getAttribute("position");
     const jawBindings: JawVertexBinding[] = [];
 
     for (let i = 0; i < posAttr.count; i++) {
@@ -301,9 +306,7 @@ export const DigitalHumanFace: React.FC<DigitalHumanFaceProps> = ({
         Math.exp(-Math.pow((Math.abs(sx) - 0.19) / 0.08, 2)) *
         Math.exp(-Math.pow((sy + 0.29) / 0.08, 2));
       const browWeight =
-        frontMask *
-        Math.exp(-Math.pow((sy - 0.28) / 0.07, 2)) *
-        Math.exp(-Math.pow(sx / 0.42, 2));
+        frontMask * Math.exp(-Math.pow((sy - 0.28) / 0.07, 2)) * Math.exp(-Math.pow(sx / 0.42, 2));
 
       if (jawWeight > 0.01 || smileWeight > 0.01 || browWeight > 0.01) {
         jawBindings.push({
@@ -461,7 +464,7 @@ export const DigitalHumanFace: React.FC<DigitalHumanFaceProps> = ({
       haloPositions[i * 3 + 1] = ySpread;
       haloPositions[i * 3 + 2] = Math.sin(angle) * radius * 0.72;
     }
-    haloGeo.setAttribute('position', new THREE.BufferAttribute(haloPositions, 3));
+    haloGeo.setAttribute("position", new THREE.BufferAttribute(haloPositions, 3));
     const haloMat = new THREE.PointsMaterial({
       color: 0x38bdf8,
       size: 0.022,
@@ -498,7 +501,7 @@ export const DigitalHumanFace: React.FC<DigitalHumanFaceProps> = ({
       pointerRef.current.x = THREE.MathUtils.clamp(nx, -1, 1);
       pointerRef.current.y = THREE.MathUtils.clamp(ny, -1, 1);
     };
-    window.addEventListener('pointermove', handlePointerMove, { passive: true });
+    window.addEventListener("pointermove", handlePointerMove, { passive: true });
 
     const resizeObserver = new ResizeObserver((entries) => {
       const entry = entries[0];
@@ -528,7 +531,7 @@ export const DigitalHumanFace: React.FC<DigitalHumanFaceProps> = ({
 
     function afterDraw(cb: () => void) {
       const gl = renderer.getContext() as WebGL2RenderingContext;
-      if (gl && typeof gl.fenceSync === 'function') {
+      if (gl && typeof gl.fenceSync === "function") {
         const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
         gl.flush();
         const poll = () => {
@@ -560,17 +563,17 @@ export const DigitalHumanFace: React.FC<DigitalHumanFaceProps> = ({
       _targetFaceColor.set(cfg.faceColor);
       _targetEyeColor.set(cfg.eyeColor);
 
-      if (activeState === 'listening') {
-        _targetFaceColor.set('#38BDF8');
-        _targetEyeColor.set('#38BDF8');
-      } else if (activeState === 'thinking' || activeState === 'executing') {
-        _targetEyeColor.set('#38BDF8');
-      } else if (activeState === 'private') {
-        _targetFaceColor.set('#A78BFA');
-        _targetEyeColor.set('#A78BFA');
-      } else if (activeState === 'error') {
-        _targetFaceColor.set('#F87171');
-        _targetEyeColor.set('#F87171');
+      if (activeState === "listening") {
+        _targetFaceColor.set("#38BDF8");
+        _targetEyeColor.set("#38BDF8");
+      } else if (activeState === "thinking" || activeState === "executing") {
+        _targetEyeColor.set("#38BDF8");
+      } else if (activeState === "private") {
+        _targetFaceColor.set("#A78BFA");
+        _targetEyeColor.set("#A78BFA");
+      } else if (activeState === "error") {
+        _targetFaceColor.set("#F87171");
+        _targetEyeColor.set("#F87171");
       }
 
       _currentFaceColor.lerp(_targetFaceColor, 1 - Math.exp(-5 * dt));
@@ -597,12 +600,12 @@ export const DigitalHumanFace: React.FC<DigitalHumanFaceProps> = ({
       let targetHeadYaw = pointerRef.current.x * 0.16 * intensity;
       let targetHeadPitch = -pointerRef.current.y * 0.11 * intensity;
 
-      if (activeState === 'thinking') {
+      if (activeState === "thinking") {
         targetHeadYaw += 0.12 * Math.sin(elapsed * 0.9);
         targetHeadPitch -= 0.06;
-      } else if (activeState === 'listening') {
+      } else if (activeState === "listening") {
         targetHeadPitch += 0.04; // subtle attentive nod forward
-      } else if (activeState === 'error') {
+      } else if (activeState === "error") {
         targetHeadYaw = Math.sin(elapsed * 9) * 0.025 * Math.exp(-(elapsed % 3));
       }
 
@@ -624,8 +627,18 @@ export const DigitalHumanFace: React.FC<DigitalHumanFaceProps> = ({
 
       const eyeYaw = pointerRef.current.x * 0.22 + saccadeX;
       const eyePitch = -pointerRef.current.y * 0.16 + saccadeY;
-      leftEye.eyeSocketGroup.rotation.y = THREE.MathUtils.damp(leftEye.eyeSocketGroup.rotation.y, eyeYaw, 10, dt);
-      leftEye.eyeSocketGroup.rotation.x = THREE.MathUtils.damp(leftEye.eyeSocketGroup.rotation.x, eyePitch, 10, dt);
+      leftEye.eyeSocketGroup.rotation.y = THREE.MathUtils.damp(
+        leftEye.eyeSocketGroup.rotation.y,
+        eyeYaw,
+        10,
+        dt,
+      );
+      leftEye.eyeSocketGroup.rotation.x = THREE.MathUtils.damp(
+        leftEye.eyeSocketGroup.rotation.x,
+        eyePitch,
+        10,
+        dt,
+      );
       rightEye.eyeSocketGroup.rotation.y = leftEye.eyeSocketGroup.rotation.y;
       rightEye.eyeSocketGroup.rotation.x = leftEye.eyeSocketGroup.rotation.x;
 
@@ -643,9 +656,14 @@ export const DigitalHumanFace: React.FC<DigitalHumanFaceProps> = ({
 
       // Real Speech-Synchronized Mouth & Expression Deformation (zero random jaw motion when silent!)
       const targetJaw =
-        activeState === 'speaking' ? THREE.MathUtils.clamp(amplitudeRef.current, 0, 1) * 0.145 : 0;
-      const targetSmile = activeState === 'happy' ? 1.0 : activeState === 'listening' ? 0.25 : 0;
-      const targetBrow = activeState === 'serious' || activeState === 'executing' ? -1.0 : activeState === 'thinking' ? 0.45 : 0;
+        activeState === "speaking" ? THREE.MathUtils.clamp(amplitudeRef.current, 0, 1) * 0.145 : 0;
+      const targetSmile = activeState === "happy" ? 1.0 : activeState === "listening" ? 0.25 : 0;
+      const targetBrow =
+        activeState === "serious" || activeState === "executing"
+          ? -1.0
+          : activeState === "thinking"
+            ? 0.45
+            : 0;
 
       smoothedJaw = THREE.MathUtils.damp(smoothedJaw, targetJaw, 22, dt);
       smoothedSmile = THREE.MathUtils.damp(smoothedSmile, targetSmile, 6, dt);
@@ -670,11 +688,10 @@ export const DigitalHumanFace: React.FC<DigitalHumanFaceProps> = ({
       }
 
       // Collar & Synaptic Halo Motion
-      const haloSpeed = activeState === 'thinking' || activeState === 'executing' ? 0.65 : 0.14;
+      const haloSpeed = activeState === "thinking" || activeState === "executing" ? 0.65 : 0.14;
       haloPoints.rotation.y += dt * haloSpeed * intensity;
-      haloMat.opacity =
-        activeState === 'thinking' || activeState === 'executing' ? 0.68 : 0.26;
-      outerRing.rotation.z += dt * (activeState === 'executing' ? 0.9 : 0.2);
+      haloMat.opacity = activeState === "thinking" || activeState === "executing" ? 0.68 : 0.26;
+      outerRing.rotation.z += dt * (activeState === "executing" ? 0.9 : 0.2);
       innerRing.rotation.z -= dt * 0.15;
 
       renderer.render(scene, camera);
@@ -692,10 +709,10 @@ export const DigitalHumanFace: React.FC<DigitalHumanFaceProps> = ({
       disposed = true;
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
-      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener("pointermove", handlePointerMove);
       resizeObserver.disconnect();
-      renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
-      renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
+      renderer.domElement.removeEventListener("webglcontextlost", onContextLost);
+      renderer.domElement.removeEventListener("webglcontextrestored", onContextRestored);
 
       headGeo.dispose();
       coreMat.dispose();
@@ -721,7 +738,7 @@ export const DigitalHumanFace: React.FC<DigitalHumanFaceProps> = ({
   return (
     <div
       className={`relative w-full h-full overflow-hidden select-none ${
-        state === 'private' ? 'bg-[#0B0714]' : 'bg-[#060709]'
+        state === "private" ? "bg-[#0B0714]" : "bg-[#060709]"
       }`}
     >
       {/* Subtle Radial Atmospheric Lighting */}
@@ -738,14 +755,12 @@ export const DigitalHumanFace: React.FC<DigitalHumanFaceProps> = ({
           <span>{meta.label}</span>
           <span className="text-[#94A3B8]">·</span>
           <span className="text-[#94A3B8] tabular-nums">
-            {state === 'speaking'
+            {state === "speaking"
               ? `Voice Sync ${Math.round(speechAmplitude * 100)}%`
               : `${customization.particleDensity} mesh`}
           </span>
         </div>
-        {!compact && (
-          <p className="text-xs text-[#94A3B8] max-w-xs">{meta.description}</p>
-        )}
+        {!compact && <p className="text-xs text-[#94A3B8] max-w-xs">{meta.description}</p>}
       </div>
 
       {/* Isolated 3D WebGL Mount Container */}
@@ -762,11 +777,32 @@ export const DigitalHumanFace: React.FC<DigitalHumanFaceProps> = ({
             className="mb-4 opacity-90"
             aria-label="ONYX 2D Vector Presence Fallback"
           >
-            <ellipse cx="80" cy="86" rx="52" ry="66" stroke={meta.accentHex} strokeWidth="1.4" strokeDasharray="4 4" />
-            <ellipse cx="80" cy="86" rx="42" ry="56" stroke="#E2E8F0" strokeOpacity="0.45" strokeWidth="1" />
+            <ellipse
+              cx="80"
+              cy="86"
+              rx="52"
+              ry="66"
+              stroke={meta.accentHex}
+              strokeWidth="1.4"
+              strokeDasharray="4 4"
+            />
+            <ellipse
+              cx="80"
+              cy="86"
+              rx="42"
+              ry="56"
+              stroke="#E2E8F0"
+              strokeOpacity="0.45"
+              strokeWidth="1"
+            />
             <circle cx="62" cy="74" r="6" stroke={meta.accentHex} strokeWidth="1.6" />
             <circle cx="98" cy="74" r="6" stroke={meta.accentHex} strokeWidth="1.6" />
-            <path d="M80 76 L80 100 L74 104" stroke="#E2E8F0" strokeOpacity="0.6" strokeWidth="1.2" />
+            <path
+              d="M80 76 L80 100 L74 104"
+              stroke="#E2E8F0"
+              strokeOpacity="0.6"
+              strokeWidth="1.2"
+            />
             <line
               x1="64"
               y1="120"
@@ -791,8 +827,12 @@ export const DigitalHumanFace: React.FC<DigitalHumanFaceProps> = ({
               className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-[#0F1014] border border-[#262A33] text-xs text-[#E2E8F0] hover:border-[#38BDF8]/60 transition-colors whitespace-nowrap shrink-0"
             >
               <Sliders className="w-3.5 h-3.5 text-[#38BDF8]" />
-              <span>{hudCollapsed ? 'Customize Face' : 'Hide Face Controls'}</span>
-              {hudCollapsed ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+              <span>{hudCollapsed ? "Customize Face" : "Hide Face Controls"}</span>
+              {hudCollapsed ? (
+                <ChevronUp className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5" />
+              )}
             </button>
           </div>
 
@@ -801,14 +841,16 @@ export const DigitalHumanFace: React.FC<DigitalHumanFaceProps> = ({
               <div>
                 <label className="block text-[#94A3B8] mb-1">Mesh Finish</label>
                 <div className="flex items-center gap-1.5">
-                  {['#E2E8F0', '#38BDF8', '#A78BFA', '#94A3B8'].map((hex) => (
+                  {["#E2E8F0", "#38BDF8", "#A78BFA", "#94A3B8"].map((hex) => (
                     <button
                       key={hex}
                       type="button"
                       onClick={() => onUpdateCustomization({ ...customization, faceColor: hex })}
                       aria-label={`Set mesh color ${hex}`}
                       className={`w-5 h-5 rounded border ${
-                        customization.faceColor === hex ? 'border-white scale-110' : 'border-[#262A33]'
+                        customization.faceColor === hex
+                          ? "border-white scale-110"
+                          : "border-[#262A33]"
                       }`}
                       style={{ backgroundColor: hex }}
                     />
@@ -819,14 +861,16 @@ export const DigitalHumanFace: React.FC<DigitalHumanFaceProps> = ({
               <div>
                 <label className="block text-[#94A3B8] mb-1">Iris Hue</label>
                 <div className="flex items-center gap-1.5">
-                  {['#38BDF8', '#E4E7EC', '#A78BFA', '#34D399'].map((hex) => (
+                  {["#38BDF8", "#E4E7EC", "#A78BFA", "#34D399"].map((hex) => (
                     <button
                       key={hex}
                       type="button"
                       onClick={() => onUpdateCustomization({ ...customization, eyeColor: hex })}
                       aria-label={`Set iris color ${hex}`}
                       className={`w-5 h-5 rounded border ${
-                        customization.eyeColor === hex ? 'border-white scale-110' : 'border-[#262A33]'
+                        customization.eyeColor === hex
+                          ? "border-white scale-110"
+                          : "border-[#262A33]"
                       }`}
                       style={{ backgroundColor: hex }}
                     />
@@ -861,7 +905,7 @@ export const DigitalHumanFace: React.FC<DigitalHumanFaceProps> = ({
                   onChange={(e) =>
                     onUpdateCustomization({
                       ...customization,
-                      particleDensity: e.target.value as FaceCustomization['particleDensity'],
+                      particleDensity: e.target.value as FaceCustomization["particleDensity"],
                     })
                   }
                   className="w-full bg-[#171A20] border border-[#262A33] rounded px-2 py-1 text-[#E2E8F0]"

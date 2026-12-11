@@ -22,9 +22,7 @@ export interface PublishedRelease {
 }
 
 export type ReleaseState =
-  | { status: "loading" }
-  | { status: "error" }
-  | { status: "ready"; releases: PublishedRelease[] };
+  { status: "loading" } | { status: "error" } | { status: "ready"; releases: PublishedRelease[] };
 
 const EXTENSIONS: Array<[OsId, RegExp]> = [
   ["windows", /\.exe$/i],
@@ -71,7 +69,11 @@ export function parseReleases(payload: unknown): PublishedRelease[] {
       const name = str(a["name"]);
       const url = str(a["browser_download_url"]);
       if (!name || !url.startsWith("https://") || a["state"] !== "uploaded") continue;
-      const file: ReleaseAsset = { name, url, sizeBytes: typeof a["size"] === "number" ? a["size"] : 0 };
+      const file: ReleaseAsset = {
+        name,
+        url,
+        sizeBytes: typeof a["size"] === "number" ? a["size"] : 0,
+      };
       for (const [os, pattern] of EXTENSIONS) {
         if (!pattern.test(name)) continue;
         if (!files.includes(file)) files.push(file);
@@ -108,7 +110,10 @@ export function pickDownload(releases: PublishedRelease[], os: OsId): DownloadCh
 
 // Same rule as pickDownload, for one download card (for example macOS on Apple
 // Silicon): the card gets a button only when its own file has been published.
-export function pickTargetDownload(releases: PublishedRelease[], target: TargetId): DownloadChoice | null {
+export function pickTargetDownload(
+  releases: PublishedRelease[],
+  target: TargetId,
+): DownloadChoice | null {
   const match = TARGET_MATCH[target];
   const find = (r: PublishedRelease) => r.assets.find((a) => match(a.name));
   const withAsset = releases.filter((r) => find(r));
@@ -139,7 +144,12 @@ export function formatDate(iso: string | null): string {
   const d = new Date(iso);
   return Number.isNaN(d.getTime())
     ? ""
-    : d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+    : d.toLocaleDateString("en-GB", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+        timeZone: "UTC",
+      });
 }
 
 let pending: Promise<ReleaseState> | null = null;

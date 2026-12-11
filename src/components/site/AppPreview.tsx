@@ -1,14 +1,4 @@
-import {
-  Activity,
-  BookOpen,
-  Bot,
-  Cpu,
-  Home,
-  Plug,
-  Rocket,
-  Settings,
-  Wand2,
-} from "lucide-react";
+import { Activity, BookOpen, Bot, Cpu, Home, Plug, Rocket, Settings, Wand2 } from "lucide-react";
 
 const NAV = [
   { icon: Home, label: "Home" },
@@ -35,7 +25,9 @@ export function AppPreview() {
           <span className="size-2.5 rounded-full bg-border" />
           <span className="size-2.5 rounded-full bg-border" />
           <span className="size-2.5 rounded-full bg-border" />
-          <span className="ml-3 font-mono text-[11px] tracking-widest text-muted-foreground">ONYX</span>
+          <span className="ml-3 font-mono text-[11px] tracking-widest text-muted-foreground">
+            ONYX
+          </span>
         </div>
         <div className="grid grid-cols-[auto_minmax(0,1fr)]">
           <div className="space-y-1 border-r border-border bg-background p-3">
@@ -64,7 +56,9 @@ export function AppPreview() {
                 ["Tasks", "None queued"],
               ].map(([k, v]) => (
                 <div key={k} className="rounded-lg border border-border bg-background p-3">
-                  <div className="text-[10px] tracking-wider text-muted-foreground uppercase">{k}</div>
+                  <div className="text-[10px] tracking-wider text-muted-foreground uppercase">
+                    {k}
+                  </div>
                   <div className="mt-1 truncate text-xs text-foreground">{v}</div>
                 </div>
               ))}

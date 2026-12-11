@@ -1,18 +1,22 @@
-# Roadmap
+# ONYX Roadmap & Status
 
-Open work on ONYX. The desktop app lives in the GitHub repository (delivered as a ZIP), not in this project.
+## Completed in this codebase
 
-## Waiting on the owner
-- Push the repaired project to GitHub and set Pages source to "GitHub Actions"; the two workflows have not run on GitHub yet.
-- Tag a version (e.g. `v1.0.0-alpha.1`) to publish the first Windows installer; until then every Download state is "not available yet".
-- Decide whether website accounts should open for real.
-- Real screenshots of a released build for the Preview page; legal pages (privacy, terms) text.
+- **Official Website (`src/`, `website/`)**: Preserved informational website with real GitHub Releases integration (`someone-aditya/Onyxspeak`), separated Windows `.exe` and macOS `.dmg` download targets (Linux/Android deferred), and static GitHub Pages build (`vite.pages.config.ts`).
+- **Desktop Application (`desktop/`)**:
+  - Electron main + sandboxed preload (`contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`) + Zod-validated IPC.
+  - Persistent atomic local store + OS-encrypted secret vault (`safeStorage`).
+  - Online, Offline (strict loopback-only), and Auto routing + Gemini, OpenRouter, Custom OpenAI-compatible, Ollama, and LM Studio adapters.
+  - All 9 desktop screens + movable floating digital face window + system tray + Emergency Stop.
+  - Local `whisper.cpp` STT integration + OS TTS + barge-in RMS capture + Creator Studio (10 categories + checks + ZIP export) + Mission Control approval queue + Backups & Recovery Bin.
+- **CI/CD (`.github/workflows/`)**:
+  - `deploy-website.yml` for GitHub Pages.
+  - `release-desktop.yml` for Windows `.exe` (`windows-latest`) and macOS `.dmg` (`macos-latest`) installers.
 
-## Desktop app, not built yet
-- Collapsible sidebar with separate Home, Assistant, Mission Control, Creator Studio, Knowledge Library, Integrations, AI Models, System Monitor and Settings screens.
-- More realistic digital face; face customisation presets.
-- OpenRouter and custom OpenAI-compatible provider adapters; model manager favourites and defaults per provider.
-- Agents, task queue, Emergency Stop, Safe Mode.
-- Plugins, wake word, multiple profiles, Developer Control Centre.
-- Update download progress, "Remind me later", rollback.
-- macOS, Linux and Android builds; code signing.
+## Remaining owner / CI milestones
+
+- Push repository to GitHub (`someone-aditya/Onyxspeak`), enable **GitHub Pages -> Source: GitHub Actions**, and run `deploy-website.yml`.
+- Push a release tag (e.g., `git tag v1.0.0-alpha.1 && git push origin v1.0.0-alpha.1`) to build and publish real Windows `.exe` and macOS `.dmg` installers on GitHub Releases.
+- Add code-signing secrets (`WIN_CSC_*`, `MAC_CSC_*`, `APPLE_*`) in GitHub repository settings when ready for signed & notarized public distribution.
+- Install `whisper-cli` + a local `.bin` GGML Whisper model (or bundle prebuilt binaries per OS) if offline microphone dictation is desired out of the box.
+- Future scope (deferred by specification): Linux and Android clients.

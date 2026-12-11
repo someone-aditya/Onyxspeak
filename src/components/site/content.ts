@@ -1,6 +1,11 @@
 // Single source of truth for the official ONYX website copy.
 // The website only describes ONYX; the assistant itself runs in the desktop app.
 
+const REPO =
+  (typeof import.meta !== "undefined" &&
+    (import.meta as { env?: Record<string, string | undefined> }).env?.["VITE_GITHUB_REPO"]) ||
+  "someone-aditya/Onyxspeak";
+
 export const BRAND = {
   name: "ONYX",
   tagline: "Beyond Commands. Beyond Ordinary.",
@@ -9,11 +14,11 @@ export const BRAND = {
     "Aditya Singh is an aspiring technology creator with a passion for artificial intelligence, software development and innovative digital experiences. He enjoys turning ambitious ideas into reality through technology, creativity and experimentation. ONYX is one of his visions: an intelligent personal assistant designed to bring the future of human-computer interaction closer.",
   summary:
     "ONYX is a voice-first personal AI assistant that lives on your computer as a real desktop application. It is being built so you can talk to it, dictate to it and tell it what to do, using the AI provider you choose or a model that runs entirely on your own machine.",
-  repo: "someone-aditya/OnyxAI",
-  repoUrl: "https://github.com/someone-aditya/OnyxAI",
-  releasesUrl: "https://github.com/someone-aditya/OnyxAI/releases",
-  issuesUrl: "https://github.com/someone-aditya/OnyxAI/issues",
-  newIssueUrl: "https://github.com/someone-aditya/OnyxAI/issues/new",
+  repo: REPO,
+  repoUrl: `https://github.com/${REPO}`,
+  releasesUrl: `https://github.com/${REPO}/releases`,
+  issuesUrl: `https://github.com/${REPO}/issues`,
+  newIssueUrl: `https://github.com/${REPO}/issues/new`,
 } as const;
 
 export type PageId =
@@ -77,7 +82,8 @@ export const PAGE_META: Record<PageId, { label: string; title: string; descripti
   about: {
     label: "About",
     title: "About ONYX and its creator",
-    description: "ONYX is created by Aditya Singh. Read about the project and the person behind it.",
+    description:
+      "ONYX is created by Aditya Singh. Read about the project and the person behind it.",
   },
   support: {
     label: "Support",
@@ -88,22 +94,25 @@ export const PAGE_META: Record<PageId, { label: string; title: string; descripti
     label: "Downloads",
     title: "Downloads and requirements — ONYX",
     description:
-      "Download the ONYX desktop application for Windows, macOS and Linux, and see what you need for online and offline AI, including Ollama and LM Studio.",
+      "Download the ONYX desktop application for Windows (.exe) and macOS (.dmg), and see what you need for online and offline AI, including Ollama and LM Studio.",
   },
   login: {
     label: "Login",
     title: "Login — ONYX",
-    description: "ONYX accounts are optional and not open yet. You never need one to download ONYX.",
+    description:
+      "ONYX accounts are optional and not open yet. You never need one to download ONYX.",
   },
   signup: {
     label: "Sign Up",
     title: "Sign Up — ONYX",
-    description: "ONYX accounts are optional and not open yet. You never need one to download ONYX.",
+    description:
+      "ONYX accounts are optional and not open yet. You never need one to download ONYX.",
   },
   privacy: {
     label: "Privacy Policy",
     title: "Privacy Policy — ONYX",
-    description: "What the ONYX website and the ONYX desktop application do, and do not do, with your data.",
+    description:
+      "What the ONYX website and the ONYX desktop application do, and do not do, with your data.",
   },
   terms: {
     label: "Terms of Service",
@@ -135,7 +144,8 @@ export interface Feature {
 export const FEATURE_GROUPS: Array<{ title: string; intro: string; features: Feature[] }> = [
   {
     title: "The assistant",
-    intro: "Talk or type. ONYX answers through the model you picked, and shows you when something goes wrong.",
+    intro:
+      "Talk or type. ONYX answers through the model you picked, and shows you when something goes wrong.",
     features: [
       {
         title: "Conversation with spoken replies",
@@ -176,7 +186,7 @@ export const FEATURE_GROUPS: Array<{ title: string; intro: string; features: Fea
       },
       {
         title: "Voice commands",
-        body: "Say \"Open Settings\", \"Switch to Offline Mode\" or \"Stop everything\" to move around ONYX and control supported functions.",
+        body: 'Say "Open Settings", "Switch to Offline Mode" or "Stop everything" to move around ONYX and control supported functions.',
         status: "planned",
       },
       {
@@ -198,7 +208,8 @@ export const FEATURE_GROUPS: Array<{ title: string; intro: string; features: Fea
   },
   {
     title: "Your choice of AI",
-    intro: "ONYX does not ship with a hidden model. You decide which provider it uses, and it never switches to a paid model on its own.",
+    intro:
+      "ONYX does not ship with a hidden model. You decide which provider it uses, and it never switches to a paid model on its own.",
     features: [
       {
         title: "Google Gemini",
@@ -301,7 +312,12 @@ export const HIGHLIGHTS: Array<{ title: string; body: string }> = [
   },
 ];
 
-export const VOICE_MODES: Array<{ title: string; say: string; body: string; status: FeatureStatus }> = [
+export const VOICE_MODES: Array<{
+  title: string;
+  say: string;
+  body: string;
+  status: FeatureStatus;
+}> = [
   {
     title: "Conversation",
     say: "\u201cExplain that in simpler words.\u201d",
@@ -346,7 +362,8 @@ export const AI_MODES: Array<{ title: string; needs: string; body: string }> = [
   },
 ];
 
-export type TargetId = "windows" | "mac-arm" | "mac-intel" | "linux-appimage" | "linux-deb" | "android";
+export type TargetId =
+  "windows" | "mac-arm" | "mac-intel" | "linux-appimage" | "linux-deb" | "android";
 
 export interface DownloadTarget {
   id: TargetId;
@@ -396,18 +413,18 @@ export const DOWNLOAD_TARGETS: DownloadTarget[] = [
     os: "linux",
     name: "Linux · AppImage",
     file: ".AppImage",
-    requirements: "A 64-bit desktop Linux distribution.",
-    install: "Make the file executable (chmod +x) and run it. Nothing is installed system-wide.",
-    kind: "release",
+    requirements: "Deferred to a later phase. Current builds focus on Windows and macOS.",
+    install: "Linux packages are not part of the current Windows and macOS release phase.",
+    kind: "future",
   },
   {
     id: "linux-deb",
     os: "linux",
     name: "Linux · .deb",
     file: ".deb package",
-    requirements: "Debian, Ubuntu or a distribution based on them, 64-bit.",
-    install: "Install it with your software centre, or with apt from a terminal.",
-    kind: "release",
+    requirements: "Deferred to a later phase. Current builds focus on Windows and macOS.",
+    install: "Linux packages are not part of the current Windows and macOS release phase.",
+    kind: "future",
   },
   {
     id: "android",
@@ -415,7 +432,8 @@ export const DOWNLOAD_TARGETS: DownloadTarget[] = [
     name: "Android",
     file: ".apk",
     requirements: "A separate mobile app. It has not been built yet.",
-    install: "The desktop app cannot run on Android. A download appears here only after a real Android app is published.",
+    install:
+      "The desktop app cannot run on Android. A download appears here only after a real Android app is published.",
     kind: "future",
   },
 ];
@@ -433,7 +451,8 @@ export const DEPENDENCIES: Dependency[] = [
     name: "Ollama",
     url: "https://ollama.com/download",
     urlLabel: "Official Ollama download page",
-    summary: "A small program that runs AI models on your computer and is controlled from a terminal. A good choice if you want the simplest setup.",
+    summary:
+      "A small program that runs AI models on your computer and is controlled from a terminal. A good choice if you want the simplest setup.",
     steps: [
       "Open the official Ollama download page and install it for your system.",
       "Open a terminal (on Windows: PowerShell) and download a model, for example: ollama pull llama3.2. This step needs internet and a few gigabytes of disk space.",
@@ -445,7 +464,8 @@ export const DEPENDENCIES: Dependency[] = [
     name: "LM Studio",
     url: "https://lmstudio.ai/",
     urlLabel: "Official LM Studio website",
-    summary: "A desktop program with its own window for finding, downloading and running AI models. A good choice if you prefer buttons to a terminal.",
+    summary:
+      "A desktop program with its own window for finding, downloading and running AI models. A good choice if you prefer buttons to a terminal.",
     steps: [
       "Open the official LM Studio website, download it and install it.",
       "In LM Studio, search for a model that fits your computer's memory and download it. This step needs internet.",
@@ -557,11 +577,31 @@ export const STEPS: Array<{ title: string; body: string }> = [
   },
 ];
 
-export const PLATFORMS: Array<{ os: "windows" | "mac" | "linux" | "android"; name: string; file: string; note: string }> = [
-  { os: "windows", name: "Windows", file: ".exe installer", note: "Windows 10 and 11, 64-bit. First target." },
-  { os: "mac", name: "macOS", file: ".dmg", note: "Apple Silicon and Intel. Build prepared, not published yet." },
-  { os: "linux", name: "Linux", file: "AppImage and .deb", note: "Build prepared, not published yet." },
-  { os: "android", name: "Android", file: ".apk", note: "A separate mobile app, planned for a later phase." },
+export const PLATFORMS: Array<{
+  os: "windows" | "mac" | "linux" | "android";
+  name: string;
+  file: string;
+  note: string;
+}> = [
+  {
+    os: "windows",
+    name: "Windows",
+    file: ".exe installer",
+    note: "Windows 10 and 11, 64-bit. Active target.",
+  },
+  { os: "mac", name: "macOS", file: ".dmg", note: "Apple Silicon and Intel. Active target." },
+  {
+    os: "linux",
+    name: "Linux",
+    file: "AppImage and .deb",
+    note: "Architecture kept extensible; deferred to a later phase.",
+  },
+  {
+    os: "android",
+    name: "Android",
+    file: ".apk",
+    note: "A separate mobile app, planned for a later phase.",
+  },
 ];
 
 export const REQUIREMENTS: Array<[string, string]> = [
@@ -626,7 +666,13 @@ export const FAQ: Array<{ q: string; a: string }> = [
   },
 ];
 
-export const DOCS: Array<{ id: string; title: string; paragraphs: string[]; steps?: string[]; links?: Array<{ label: string; url: string }> }> = [
+export const DOCS: Array<{
+  id: string;
+  title: string;
+  paragraphs: string[];
+  steps?: string[];
+  links?: Array<{ label: string; url: string }>;
+}> = [
   {
     id: "install",
     title: "Install ONYX",

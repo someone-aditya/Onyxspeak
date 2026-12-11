@@ -1,0 +1,47 @@
+appId: com.adityasingh.onyx
+productName: ONYX
+copyright: Copyright © 2026 Aditya Singh
+directories:
+  output: release
+  buildResources: resources
+files:
+  - dist/**/*
+  - dist-electron/**/*
+  - resources/**/*
+  - package.json
+asar: true
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: resources/icon.png
+  artifactName: ONYX-Setup-${version}-win-${arch}.${ext}
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: ONYX
+mac:
+  category: public.app-category.productivity
+  icon: resources/icon.png
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: resources/entitlements.mac.plist
+  entitlementsInherit: resources/entitlements.mac.plist
+  extendInfo:
+    NSMicrophoneUsageDescription: ONYX uses your microphone only when you explicitly activate listening or wake word mode.
+  target:
+    - target: dmg
+      arch:
+        - arm64
+        - x64
+  artifactName: ONYX-${version}-mac-${arch}.${ext}
+dmg:
+  title: ONYX Installer
+publish:
+  provider: github
+  owner: someone-aditya
+  repo: Onyxspeak
+  releaseType: prerelease

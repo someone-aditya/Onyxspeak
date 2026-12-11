@@ -60,7 +60,15 @@ function Eyebrow({ children }: { children: ReactNode }) {
   return <div className="font-mono text-xs tracking-widest text-cyan uppercase">{children}</div>;
 }
 
-function PageIntro({ eyebrow, title, children }: { eyebrow: string; title: string; children: ReactNode }) {
+function PageIntro({
+  eyebrow,
+  title,
+  children,
+}: {
+  eyebrow: string;
+  title: string;
+  children: ReactNode;
+}) {
   return (
     <div className="max-w-2xl space-y-4">
       <Eyebrow>{eyebrow}</Eyebrow>
@@ -73,22 +81,44 @@ function PageIntro({ eyebrow, title, children }: { eyebrow: string; title: strin
 }
 
 function Page({ children }: { children: ReactNode }) {
-  return <div className="onyx-rise mx-auto max-w-7xl space-y-14 px-5 py-14 sm:px-6 sm:py-20">{children}</div>;
+  return (
+    <div className="onyx-rise mx-auto max-w-7xl space-y-14 px-5 py-14 sm:px-6 sm:py-20">
+      {children}
+    </div>
+  );
 }
 
-function SectionHead({ eyebrow, title, children }: { eyebrow: string; title: string; children?: ReactNode }) {
+function SectionHead({
+  eyebrow,
+  title,
+  children,
+}: {
+  eyebrow: string;
+  title: string;
+  children?: ReactNode;
+}) {
   return (
     <div className="max-w-2xl space-y-3">
       <Eyebrow>{eyebrow}</Eyebrow>
       <h2 className="font-display text-2xl font-semibold tracking-tight text-balance text-foreground sm:text-3xl">
         {title}
       </h2>
-      {children ? <p className="text-sm leading-relaxed text-muted-foreground">{children}</p> : null}
+      {children ? (
+        <p className="text-sm leading-relaxed text-muted-foreground">{children}</p>
+      ) : null}
     </div>
   );
 }
 
-function External({ href, children, className }: { href: string; children: ReactNode; className?: string }) {
+function External({
+  href,
+  children,
+  className,
+}: {
+  href: string;
+  children: ReactNode;
+  className?: string;
+}) {
   return (
     <a href={href} target="_blank" rel="noreferrer" className={className ?? quietBtn}>
       {children}
@@ -130,7 +160,8 @@ function LatestRelease({ state }: { state: ReleaseState }) {
   if (state.status === "error") {
     return (
       <p className="text-sm text-muted-foreground">
-        The release list could not be read from GitHub right now. You can look at it directly on GitHub.
+        The release list could not be read from GitHub right now. You can look at it directly on
+        GitHub.
       </p>
     );
   }
@@ -138,7 +169,9 @@ function LatestRelease({ state }: { state: ReleaseState }) {
   if (!release) {
     return (
       <div className="space-y-1">
-        <div className="font-display text-lg font-semibold text-foreground">No release published yet</div>
+        <div className="font-display text-lg font-semibold text-foreground">
+          No release published yet
+        </div>
         <p className="text-sm text-muted-foreground">
           ONYX is in development. The first installer will appear here the moment it is published.
         </p>
@@ -171,7 +204,9 @@ export function HomePage() {
             <h1 className="font-display text-5xl leading-[1.05] font-bold tracking-tight text-balance text-foreground sm:text-6xl">
               {BRAND.tagline}
             </h1>
-            <p className="max-w-xl text-lg leading-relaxed text-muted-foreground">{BRAND.summary}</p>
+            <p className="max-w-xl text-lg leading-relaxed text-muted-foreground">
+              {BRAND.summary}
+            </p>
             <div className="flex flex-wrap gap-3">
               <SiteLink to="download" className={primaryBtn}>
                 <Download className="size-4" />
@@ -207,8 +242,8 @@ export function HomePage() {
 
         <section className="space-y-8">
           <SectionHead eyebrow="Voice first" title="Say it. ONYX is built to listen.">
-            Four ways of working are designed around speaking, with typing and clicking always there as an
-            alternative. Each one is marked with what exists today.
+            Four ways of working are designed around speaking, with typing and clicking always there
+            as an alternative. Each one is marked with what exists today.
           </SectionHead>
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {VOICE_MODES.map((mode) => (
@@ -224,8 +259,8 @@ export function HomePage() {
             ))}
           </div>
           <p className="max-w-3xl text-xs leading-relaxed text-muted-foreground">
-            Nothing on this page listens to you: the examples are illustrations. Voice works only inside the installed
-            desktop app.
+            Nothing on this page listens to you: the examples are illustrations. Voice works only
+            inside the installed desktop app.
           </p>
         </section>
 
@@ -234,7 +269,10 @@ export function HomePage() {
             A switch in the app sets the mode, and ONYX always shows which provider is answering.
           </SectionHead>
           <AiModeCards />
-          <SiteLink to="download" className="inline-flex items-center gap-1.5 text-sm text-cyan hover:underline">
+          <SiteLink
+            to="download"
+            className="inline-flex items-center gap-1.5 text-sm text-cyan hover:underline"
+          >
             What to install for offline AI <ArrowRight className="size-3.5" />
           </SiteLink>
         </section>
@@ -246,9 +284,12 @@ export function HomePage() {
 
         <section className="grid items-center gap-10 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
           <div className="space-y-5">
-            <SectionHead eyebrow="The desktop app" title="One calm workspace, not a crowded dashboard">
-              A collapsible sidebar keeps the assistant, your tasks, your models and your settings each in their own
-              place.
+            <SectionHead
+              eyebrow="The desktop app"
+              title="One calm workspace, not a crowded dashboard"
+            >
+              A collapsible sidebar keeps the assistant, your tasks, your models and your settings
+              each in their own place.
             </SectionHead>
             <SiteLink to="preview" className={quietBtn}>
               See the product preview
@@ -278,7 +319,9 @@ export function HomePage() {
               <div key={s.title} className={`${card} flex gap-4 p-6`}>
                 <ShieldCheck className="mt-0.5 size-5 shrink-0 text-cyan" />
                 <div className="min-w-0 space-y-1.5">
-                  <h3 className="font-display text-base font-semibold text-foreground">{s.title}</h3>
+                  <h3 className="font-display text-base font-semibold text-foreground">
+                    {s.title}
+                  </h3>
                   <p className="text-sm leading-relaxed text-muted-foreground">{s.body}</p>
                 </div>
               </div>
@@ -286,7 +329,9 @@ export function HomePage() {
           </div>
         </section>
 
-        <section className={`${card} flex flex-col justify-between gap-6 p-6 sm:p-8 md:flex-row md:items-center`}>
+        <section
+          className={`${card} flex flex-col justify-between gap-6 p-6 sm:p-8 md:flex-row md:items-center`}
+        >
           <div className="space-y-3">
             <Eyebrow>Latest release</Eyebrow>
             <LatestRelease state={releases} />
@@ -320,7 +365,9 @@ function AiModeCards() {
         return (
           <div key={mode.title} className={`${card} space-y-3 p-6`}>
             <Icon className="size-5 text-cyan" />
-            <h3 className="font-display text-lg font-semibold text-foreground">{mode.title} mode</h3>
+            <h3 className="font-display text-lg font-semibold text-foreground">
+              {mode.title} mode
+            </h3>
             <p className="text-sm leading-relaxed text-muted-foreground">{mode.body}</p>
             <p className="border-t border-border pt-3 text-xs text-foreground/90">
               <span className="text-muted-foreground">You need: </span>
@@ -355,8 +402,8 @@ export function FeaturesPage() {
   return (
     <Page>
       <PageIntro eyebrow="Features" title="What ONYX does, and what is coming">
-        Every feature is marked honestly. "In the alpha" means it exists in the current desktop build. "Planned" means
-        it is on the roadmap and not available yet.
+        Every feature is marked honestly. "In the alpha" means it exists in the current desktop
+        build. "Planned" means it is on the roadmap and not available yet.
       </PageIntro>
       {FEATURE_GROUPS.map((group) => (
         <section key={group.title} className="space-y-6">
@@ -384,9 +431,13 @@ export function FeaturesPage() {
 
 function DownloadCta() {
   return (
-    <section className={`${card} flex flex-col items-start justify-between gap-5 p-6 sm:p-8 md:flex-row md:items-center`}>
+    <section
+      className={`${card} flex flex-col items-start justify-between gap-5 p-6 sm:p-8 md:flex-row md:items-center`}
+    >
       <div className="space-y-1.5">
-        <h2 className="font-display text-xl font-semibold text-foreground">ONYX runs on your desktop</h2>
+        <h2 className="font-display text-xl font-semibold text-foreground">
+          ONYX runs on your desktop
+        </h2>
         <p className="text-sm text-muted-foreground">
           The assistant is used through the installed application, never through this website.
         </p>
@@ -403,24 +454,28 @@ export function HowItWorksPage() {
   return (
     <Page>
       <PageIntro eyebrow="How it works" title="Four steps to your own assistant">
-        ONYX is a program you install. Once it is on your computer you choose which AI it thinks with, and everything
-        else stays local.
+        ONYX is a program you install. Once it is on your computer you choose which AI it thinks
+        with, and everything else stays local.
       </PageIntro>
       <StepList />
       <section className="grid gap-5 md:grid-cols-2">
         <div className={`${card} space-y-3 p-6`}>
-          <h2 className="font-display text-lg font-semibold text-foreground">Online, with a cloud model</h2>
+          <h2 className="font-display text-lg font-semibold text-foreground">
+            Online, with a cloud model
+          </h2>
           <p className="text-sm leading-relaxed text-muted-foreground">
-            Add your own API key in the app. Your messages go from your computer straight to the provider you chose.
-            If the provider is unreachable or your key is rejected, ONYX tells you why and lets you retry or pick
-            another model you have set up.
+            Add your own API key in the app. Your messages go from your computer straight to the
+            provider you chose. If the provider is unreachable or your key is rejected, ONYX tells
+            you why and lets you retry or pick another model you have set up.
           </p>
         </div>
         <div className={`${card} space-y-3 p-6`}>
-          <h2 className="font-display text-lg font-semibold text-foreground">Offline, with a local model</h2>
+          <h2 className="font-display text-lg font-semibold text-foreground">
+            Offline, with a local model
+          </h2>
           <p className="text-sm leading-relaxed text-muted-foreground">
-            Run Ollama or LM Studio on the same computer and select it in ONYX. Nothing is sent over the internet, and
-            there is nothing to pay a provider.
+            Run Ollama or LM Studio on the same computer and select it in ONYX. Nothing is sent over
+            the internet, and there is nothing to pay a provider.
           </p>
         </div>
       </section>
@@ -433,42 +488,62 @@ export function PreviewPage() {
   return (
     <Page>
       <PageIntro eyebrow="Product preview" title="A look inside ONYX">
-        ONYX has not published screenshots of a released build yet. Until then, here is the real digital face from the
-        app and an illustration of the workspace layout.
+        ONYX has not published screenshots of a released build yet. Until then, here is the real
+        digital face from the app and an illustration of the workspace layout.
       </PageIntro>
       <section className="grid items-start gap-10 lg:grid-cols-2">
         <div className="space-y-4">
           <FacePreview />
           <p className="text-xs text-muted-foreground">
-            This is the same face the desktop app renders. Here it only changes expression; it cannot hear or answer.
+            This is the same face the desktop app renders. Here it only changes expression; it
+            cannot hear or answer.
           </p>
         </div>
         <div className="space-y-4">
-          <h2 className="font-display text-2xl font-semibold text-foreground">The digital human face</h2>
+          <h2 className="font-display text-2xl font-semibold text-foreground">
+            The digital human face
+          </h2>
           <p className="text-sm leading-relaxed text-muted-foreground">
-            A fictional face drawn as a silver particle mesh with restrained cyan light. It idles, listens, thinks and
-            speaks, blinks naturally and moves its mouth with speech. It is built to run on ordinary computers and
-            switches to a simple 2D presence where 3D graphics are unavailable.
+            A fictional face drawn as a silver particle mesh with restrained cyan light. It idles,
+            listens, thinks and speaks, blinks naturally and moves its mouth with speech. It is
+            built to run on ordinary computers and switches to a simple 2D presence where 3D
+            graphics are unavailable.
           </p>
           <ul className="grid grid-cols-2 gap-2 text-sm text-foreground sm:grid-cols-4">
-            {["Idle", "Listening", "Thinking", "Speaking", "Happy", "Serious", "Error", "Executing"].map((s) => (
-              <li key={s} className="rounded-md border border-border bg-card px-3 py-2 text-center text-xs">
+            {[
+              "Idle",
+              "Listening",
+              "Thinking",
+              "Speaking",
+              "Happy",
+              "Serious",
+              "Error",
+              "Executing",
+            ].map((s) => (
+              <li
+                key={s}
+                className="rounded-md border border-border bg-card px-3 py-2 text-center text-xs"
+              >
                 {s}
               </li>
             ))}
           </ul>
         </div>
       </section>
-      <section className={`${card} flex flex-col items-start justify-between gap-4 p-6 md:flex-row md:items-center`}>
-        <p className="text-sm text-muted-foreground">Looking for pictures of the real application?</p>
+      <section
+        className={`${card} flex flex-col items-start justify-between gap-4 p-6 md:flex-row md:items-center`}
+      >
+        <p className="text-sm text-muted-foreground">
+          Looking for pictures of the real application?
+        </p>
         <SiteLink to="screenshots" className={quietBtn}>
           Screenshots <ArrowRight className="size-4" />
         </SiteLink>
       </section>
       <section className="space-y-6">
         <SectionHead eyebrow="Workspace" title="The desktop layout">
-          Home, Assistant, Mission Control, Creator Studio, Knowledge Library, Integrations, AI Models, System Monitor
-          and Settings each get their own screen.
+          Home, Assistant, Mission Control, Creator Studio, Knowledge Library, Integrations, AI
+          Models, System Monitor and Settings each get their own screen.
         </SectionHead>
         <AppPreview />
       </section>
@@ -481,10 +556,14 @@ export function DocsPage() {
   return (
     <Page>
       <PageIntro eyebrow="Documentation" title="Set up and use ONYX">
-        Short guides for installing ONYX, connecting an AI provider and understanding where your data lives.
+        Short guides for installing ONYX, connecting an AI provider and understanding where your
+        data lives.
       </PageIntro>
       <div className="grid gap-10 lg:grid-cols-[220px_minmax(0,1fr)]">
-        <nav aria-label="On this page" className="hidden space-y-1 self-start text-sm lg:sticky lg:top-24 lg:block">
+        <nav
+          aria-label="On this page"
+          className="hidden space-y-1 self-start text-sm lg:sticky lg:top-24 lg:block"
+        >
           {DOCS.map((d) => (
             <a
               key={d.id}
@@ -537,16 +616,20 @@ export function ChangelogPage() {
   return (
     <Page>
       <PageIntro eyebrow="Changelog" title="Releases and progress">
-        Published releases come straight from GitHub Releases. Development history lists work that has been done in the
-        project but may not be in a published installer yet.
+        Published releases come straight from GitHub Releases. Development history lists work that
+        has been done in the project but may not be in a published installer yet.
       </PageIntro>
 
       <section className="space-y-5">
         <h2 className="font-display text-2xl font-semibold text-foreground">Published releases</h2>
-        {state.status === "loading" && <p className="text-sm text-muted-foreground">Checking GitHub…</p>}
+        {state.status === "loading" && (
+          <p className="text-sm text-muted-foreground">Checking GitHub…</p>
+        )}
         {state.status === "error" && (
           <div className={`${card} space-y-3 p-6`}>
-            <p className="text-sm text-muted-foreground">The release list could not be read from GitHub right now.</p>
+            <p className="text-sm text-muted-foreground">
+              The release list could not be read from GitHub right now.
+            </p>
             <External href={BRAND.releasesUrl}>Open releases on GitHub</External>
           </div>
         )}
@@ -604,8 +687,8 @@ export function AboutPage() {
   return (
     <Page>
       <PageIntro eyebrow="About" title="An assistant beyond commands">
-        ONYX is a personal project with a simple idea: your assistant should live on your own computer, use the
-        intelligence you choose, and treat your data as yours.
+        ONYX is a personal project with a simple idea: your assistant should live on your own
+        computer, use the intelligence you choose, and treat your data as yours.
       </PageIntro>
       <section className="grid gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,0.7fr)]">
         <div className={`${card} space-y-4 p-6 sm:p-8`}>
@@ -616,7 +699,8 @@ export function AboutPage() {
         <div className={`${card} space-y-4 p-6 sm:p-8`}>
           <Eyebrow>Open source</Eyebrow>
           <p className="text-sm leading-relaxed text-muted-foreground">
-            ONYX is developed in the open. Read the code, follow the progress or report a problem on GitHub.
+            ONYX is developed in the open. Read the code, follow the progress or report a problem on
+            GitHub.
           </p>
           <External href={BRAND.repoUrl}>
             <Github className="size-4" />
@@ -644,15 +728,16 @@ export function SupportPage() {
   return (
     <Page>
       <PageIntro eyebrow="Support" title="Help with ONYX">
-        Support for ONYX happens in the open on GitHub, so answers help everyone. You need a free GitHub account to
-        write there.
+        Support for ONYX happens in the open on GitHub, so answers help everyone. You need a free
+        GitHub account to write there.
       </PageIntro>
       <section className="grid gap-5 md:grid-cols-3">
         <div className={`${card} space-y-4 p-6`}>
           <Bug className="size-5 text-cyan" />
           <h2 className="font-display text-lg font-semibold text-foreground">Report a problem</h2>
           <p className="text-sm leading-relaxed text-muted-foreground">
-            Tell us what happened, what you expected and your ONYX version. Never include an API key.
+            Tell us what happened, what you expected and your ONYX version. Never include an API
+            key.
           </p>
           <External href={BRAND.newIssueUrl}>Open a new issue</External>
         </div>
@@ -683,7 +768,15 @@ export function SupportPage() {
   );
 }
 
-function TargetCard({ target, state, mine }: { target: DownloadTarget; state: ReleaseState; mine: boolean }) {
+function TargetCard({
+  target,
+  state,
+  mine,
+}: {
+  target: DownloadTarget;
+  state: ReleaseState;
+  mine: boolean;
+}) {
   const choice = state.status === "ready" ? pickTargetDownload(state.releases, target.id) : null;
   return (
     <article className={`${card} flex flex-col gap-4 p-6 ${mine ? "border-cyan/60" : ""}`}>
@@ -753,7 +846,9 @@ function TargetCard({ target, state, mine }: { target: DownloadTarget; state: Re
           {target.requirements}
         </p>
         <p>
-          <span className="text-foreground">{target.kind === "future" ? "Note: " : "Install: "}</span>
+          <span className="text-foreground">
+            {target.kind === "future" ? "Note: " : "Install: "}
+          </span>
           {target.install}
         </p>
       </div>
@@ -774,8 +869,8 @@ export function DownloadPage() {
   return (
     <Page>
       <PageIntro eyebrow="Downloads and requirements" title="Download ONYX">
-        Every button on this page leads to a real file on GitHub Releases or to an official download page. Where an
-        installer has not been published, the card says so. No account is needed.
+        Every button on this page leads to a real file on GitHub Releases or to an official download
+        page. Where an installer has not been published, the card says so. No account is needed.
       </PageIntro>
 
       <section className="space-y-6">
@@ -796,22 +891,25 @@ export function DownloadPage() {
       {latest?.notes ? (
         <section className={`${card} space-y-3 p-6 sm:p-8`}>
           <Eyebrow>Release notes · {latest.tag}</Eyebrow>
-          <p className="text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground">{latest.notes}</p>
+          <p className="text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground">
+            {latest.notes}
+          </p>
         </section>
       ) : null}
 
       <section className="space-y-6">
         <SectionHead eyebrow="What else you need" title="Online AI or offline AI">
-          ONYX needs a language model to think with. Which extra software you need depends on where that model runs.
+          ONYX needs a language model to think with. Which extra software you need depends on where
+          that model runs.
         </SectionHead>
         <AiModeCards />
       </section>
 
       <section className="space-y-6">
         <SectionHead eyebrow="For offline AI" title="Local model runtimes">
-          Install one of these, not both, and download at least one model with it. Downloading a model needs
-          internet; using a model you already downloaded works with no connection. ONYX never downloads or installs
-          other software for you.
+          Install one of these, not both, and download at least one model with it. Downloading a
+          model needs internet; using a model you already downloaded works with no connection. ONYX
+          never downloads or installs other software for you.
         </SectionHead>
         <div className="grid gap-5 lg:grid-cols-2">
           {DEPENDENCIES.map((dep) => (
@@ -830,18 +928,23 @@ export function DownloadPage() {
           ))}
         </div>
         <div className={`${card} space-y-2 p-6`}>
-          <h3 className="font-display text-base font-semibold text-foreground">About voice when offline</h3>
+          <h3 className="font-display text-base font-semibold text-foreground">
+            About voice when offline
+          </h3>
           <p className="text-sm leading-relaxed text-muted-foreground">
-            Ollama and LM Studio run language models only. They do not add speech recognition or a speaking voice.
-            ONYX speaks with the voices already installed on your computer, and its own local speech recognition
-            engine is still in development, so listening is not available offline yet.
+            Ollama and LM Studio run language models only. They do not add speech recognition or a
+            speaking voice. ONYX speaks with the voices already installed on your computer, and its
+            own local speech recognition engine is still in development, so listening is not
+            available offline yet.
           </p>
         </div>
       </section>
 
       <section className="grid gap-6 lg:grid-cols-2">
         <div className={`${card} space-y-3 p-6`}>
-          <h2 className="font-display text-base font-semibold text-foreground">Minimum requirements (Windows)</h2>
+          <h2 className="font-display text-base font-semibold text-foreground">
+            Minimum requirements (Windows)
+          </h2>
           <dl className="divide-y divide-border text-sm">
             {REQUIREMENTS.map(([k, v]) => (
               <div key={k} className="grid gap-1 py-2.5 sm:grid-cols-[130px_minmax(0,1fr)]">
@@ -852,12 +955,18 @@ export function DownloadPage() {
           </dl>
         </div>
         <div className={`${card} space-y-3 p-6`}>
-          <h2 className="font-display text-base font-semibold text-foreground">After downloading</h2>
+          <h2 className="font-display text-base font-semibold text-foreground">
+            After downloading
+          </h2>
           <p className="text-sm leading-relaxed text-muted-foreground">
-            Install and open ONYX, then choose a mode and connect an AI provider or a local model inside the app. The
-            app shows whether Ollama or LM Studio is installed and running, and whether a model is ready.
+            Install and open ONYX, then choose a mode and connect an AI provider or a local model
+            inside the app. The app shows whether Ollama or LM Studio is installed and running, and
+            whether a model is ready.
           </p>
-          <SiteLink to="how-it-works" className="inline-flex items-center gap-1.5 text-sm text-cyan hover:underline">
+          <SiteLink
+            to="how-it-works"
+            className="inline-flex items-center gap-1.5 text-sm text-cyan hover:underline"
+          >
             How it works <ArrowRight className="size-3.5" />
           </SiteLink>
         </div>
@@ -870,8 +979,8 @@ export function ScreenshotsPage() {
   return (
     <Page>
       <PageIntro eyebrow="Screenshots" title="ONYX on screen">
-        No screenshots of a released build have been published yet, and this page will not show mock-ups dressed up
-        as the real thing. Real screenshots are added with the first release.
+        No screenshots of a released build have been published yet, and this page will not show
+        mock-ups dressed up as the real thing. Real screenshots are added with the first release.
       </PageIntro>
       <section className={`${card} flex flex-col items-start gap-4 p-6 sm:p-8`}>
         <div className="inline-flex items-center gap-2 rounded-full border border-border px-3 py-1 text-xs text-muted-foreground">
@@ -879,8 +988,8 @@ export function ScreenshotsPage() {
           Screenshots not available yet
         </div>
         <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
-          Until then, the product preview shows the real digital face from the app and a labelled illustration of the
-          workspace layout.
+          Until then, the product preview shows the real digital face from the app and a labelled
+          illustration of the workspace layout.
         </p>
         <SiteLink to="preview" className={quietBtn}>
           Product preview <ArrowRight className="size-4" />
@@ -900,8 +1009,8 @@ export function LegalPage({ doc }: { doc: "privacy" | "terms" }) {
   return (
     <Page>
       <PageIntro eyebrow="Legal" title={doc === "privacy" ? "Privacy Policy" : "Terms of Service"}>
-        Last updated {LEGAL_UPDATED}. Written in plain language for the ONYX website and the ONYX desktop
-        application.
+        Last updated {LEGAL_UPDATED}. Written in plain language for the ONYX website and the ONYX
+        desktop application.
       </PageIntro>
       <div className="max-w-3xl space-y-6">
         {sections.map((section) => (
@@ -918,7 +1027,8 @@ export function LegalPage({ doc }: { doc: "privacy" | "terms" }) {
           to={doc === "privacy" ? "terms" : "privacy"}
           className="inline-flex items-center gap-1.5 text-sm text-cyan hover:underline"
         >
-          {doc === "privacy" ? "Terms of Service" : "Privacy Policy"} <ArrowRight className="size-3.5" />
+          {doc === "privacy" ? "Terms of Service" : "Privacy Policy"}{" "}
+          <ArrowRight className="size-3.5" />
         </SiteLink>
       </div>
     </Page>
@@ -937,8 +1047,9 @@ export function AccountPage({ mode }: { mode: "login" | "signup" }) {
           {mode === "login" ? "Login" : "Sign Up"}
         </h1>
         <p className="text-sm leading-relaxed text-muted-foreground">
-          ONYX accounts are optional and have not opened yet, so there is nothing to {mode === "login" ? "sign in to" : "sign up for"}{" "}
-          today. You do not need an account to download or use ONYX.
+          ONYX accounts are optional and have not opened yet, so there is nothing to{" "}
+          {mode === "login" ? "sign in to" : "sign up for"} today. You do not need an account to
+          download or use ONYX.
         </p>
         <div className="space-y-2">
           <div className="font-mono text-xs tracking-widest text-muted-foreground uppercase">

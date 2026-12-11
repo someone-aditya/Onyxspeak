@@ -9,7 +9,12 @@ lerna-debug.log*
 
 node_modules
 dist
+dist-pages
 dist-ssr
+desktop/node_modules
+desktop/dist
+desktop/out
+desktop/release
 .output
 .vinxi
 .tanstack/**

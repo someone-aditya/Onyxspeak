@@ -27,7 +27,9 @@ describe("download availability", () => {
   });
 
   it("offers no download for a system whose installer is not in any release", () => {
-    const releases = parseReleases([release("v1.0.0", { assets: [asset("ONYX-Setup-1.0.0-win-x64.exe")] })]);
+    const releases = parseReleases([
+      release("v1.0.0", { assets: [asset("ONYX-Setup-1.0.0-win-x64.exe")] }),
+    ]);
     expect(pickDownload(releases, "windows")?.asset.name).toBe("ONYX-Setup-1.0.0-win-x64.exe");
     expect(pickDownload(releases, "mac")).toBeNull();
     expect(pickDownload(releases, "android")).toBeNull();
@@ -44,7 +46,9 @@ describe("download availability", () => {
   it("prefers the newest stable release and falls back to a beta only without one", () => {
     const beta = release("v1.1.0-beta.1", { prerelease: true, assets: [asset("ONYX-beta.exe")] });
     const stable = release("v1.0.0", { assets: [asset("ONYX-stable.exe")] });
-    expect(pickDownload(parseReleases([beta, stable]), "windows")?.asset.name).toBe("ONYX-stable.exe");
+    expect(pickDownload(parseReleases([beta, stable]), "windows")?.asset.name).toBe(
+      "ONYX-stable.exe",
+    );
     expect(pickDownload(parseReleases([beta]), "windows")?.release.prerelease).toBe(true);
   });
 
@@ -60,9 +64,13 @@ describe("download availability", () => {
         ],
       }),
     ]);
-    expect(pickTargetDownload(releases, "windows")?.asset.name).toBe("ONYX-Setup-1.0.0-win-x64.exe");
+    expect(pickTargetDownload(releases, "windows")?.asset.name).toBe(
+      "ONYX-Setup-1.0.0-win-x64.exe",
+    );
     expect(pickTargetDownload(releases, "mac-arm")?.asset.name).toBe("ONYX-1.0.0-mac-arm64.dmg");
-    expect(pickTargetDownload(releases, "linux-appimage")?.asset.name).toBe("ONYX-1.0.0-linux-x86_64.AppImage");
+    expect(pickTargetDownload(releases, "linux-appimage")?.asset.name).toBe(
+      "ONYX-1.0.0-linux-x86_64.AppImage",
+    );
     // Nothing published for these: no button, never another system's file.
     expect(pickTargetDownload(releases, "mac-intel")).toBeNull();
     expect(pickTargetDownload(releases, "linux-deb")).toBeNull();
@@ -70,7 +78,9 @@ describe("download availability", () => {
   });
 
   it("never offers a file GitHub has not finished uploading on a download card", () => {
-    const releases = parseReleases([release("v1.0.0", { assets: [asset("ONYX-1.0.0-mac-x64.dmg", "starter")] })]);
+    const releases = parseReleases([
+      release("v1.0.0", { assets: [asset("ONYX-1.0.0-mac-x64.dmg", "starter")] }),
+    ]);
     expect(pickTargetDownload(releases, "mac-intel")).toBeNull();
   });
 });

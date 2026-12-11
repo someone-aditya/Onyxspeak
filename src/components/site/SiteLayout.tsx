@@ -25,7 +25,10 @@ export function SiteLayout({ active, children }: { active: PageId | null; childr
             {BRAND.name}
           </SiteLink>
 
-          <nav aria-label="Main" className="hidden items-center gap-5 text-sm text-muted-foreground xl:flex">
+          <nav
+            aria-label="Main"
+            className="hidden items-center gap-5 text-sm text-muted-foreground xl:flex"
+          >
             {MAIN_NAV.map((page) => (
               <SiteLink
                 key={page}
@@ -70,19 +73,21 @@ export function SiteLayout({ active, children }: { active: PageId | null; childr
         {open && (
           <nav aria-label="Mobile" className="border-t border-border bg-card px-5 py-3 xl:hidden">
             <div className="mx-auto grid max-w-7xl gap-1 sm:grid-cols-2">
-              {[...MAIN_NAV, "screenshots" as const, "login" as const, "signup" as const].map((page) => (
-                <SiteLink
-                  key={page}
-                  to={page}
-                  onClick={close}
-                  current={active === page}
-                  className={`rounded-md px-3 py-2.5 text-sm ${
-                    active === page ? "bg-muted text-foreground" : "text-muted-foreground"
-                  }`}
-                >
-                  {PAGE_META[page].label}
-                </SiteLink>
-              ))}
+              {[...MAIN_NAV, "screenshots" as const, "login" as const, "signup" as const].map(
+                (page) => (
+                  <SiteLink
+                    key={page}
+                    to={page}
+                    onClick={close}
+                    current={active === page}
+                    className={`rounded-md px-3 py-2.5 text-sm ${
+                      active === page ? "bg-muted text-foreground" : "text-muted-foreground"
+                    }`}
+                  >
+                    {PAGE_META[page].label}
+                  </SiteLink>
+                ),
+              )}
             </div>
           </nav>
         )}
@@ -107,11 +112,16 @@ export function SiteLayout({ active, children }: { active: PageId | null; childr
           </div>
           {FOOTER.map((col) => (
             <div key={col.title} className="space-y-3">
-              <div className="font-mono text-xs tracking-widest text-muted-foreground uppercase">{col.title}</div>
+              <div className="font-mono text-xs tracking-widest text-muted-foreground uppercase">
+                {col.title}
+              </div>
               <ul className="space-y-2 text-sm">
                 {col.pages.map((page) => (
                   <li key={page}>
-                    <SiteLink to={page} className="text-foreground/80 transition-colors hover:text-foreground">
+                    <SiteLink
+                      to={page}
+                      className="text-foreground/80 transition-colors hover:text-foreground"
+                    >
                       {PAGE_META[page].label}
                     </SiteLink>
                   </li>
