@@ -33,18 +33,37 @@ jobs:
           bun-version: latest
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        # The uploaded project does not include a root bun.lock, so do not use
+        # --frozen-lockfile here. The desktop app has its own package-lock.json.
+        run: bun install
 
       - name: Run website unit tests
         run: bun run test
 
-      - name: Build static GitHub Pages bundle
+      - name: Build the actual ONYX website for GitHub Pages
         env:
           VITE_BASE_PATH: /${{ github.event.repository.name }}/
           VITE_GITHUB_REPO: ${{ github.repository }}
         run: bun run build:pages
 
-      - name: Upload GitHub Pages artifact
+      - name: Verify the Pages output is the ONYX website (not the repository README)
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s dist-pages/index.html
+          grep -q 'ONYX — Personal AI Desktop Assistant' dist-pages/index.html
+          grep -q 'id="root"' dist-pages/index.html
+          if grep -qi 'Repository Layout' dist-pages/index.html; then
+            echo "ERROR: README content appears in the website entry point."
+            exit 1
+          fi
+          touch dist-pages/.nojekyll
+          echo "Verified website entry point:"
+          sed -n '1,35p' dist-pages/index.html
+          echo "Published files:"
+          find dist-pages -maxdepth 2 -type f | sort | head -100
+
+      - name: Upload verified GitHub Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
           path: dist-pages
@@ -56,6 +75,6 @@ jobs:
     runs-on: ubuntu-latest
     needs: build
     steps:
-      - name: Deploy to GitHub Pages
+      - name: Deploy verified website to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
