@@ -40,8 +40,4 @@ mac:
   artifactName: ONYX-${version}-mac-${arch}.${ext}
 dmg:
   title: ONYX Installer
-publish:
-  provider: github
-  owner: someone-aditya
-  repo: Onyxspeak
   releaseType: prerelease
