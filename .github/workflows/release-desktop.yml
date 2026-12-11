@@ -80,7 +80,7 @@ jobs:
 
       - name: Build Windows NSIS installer
         working-directory: desktop
-        run: npm run pack:win -- --publish never
+        run: npm run pack:win
 
       - name: Upload Windows installer artifacts
         uses: actions/upload-artifact@v4
@@ -118,7 +118,7 @@ jobs:
 
       - name: Build macOS DMG installers
         working-directory: desktop
-        run: npm run pack:mac -- --publish never
+        run: npm run pack:mac
 
       - name: Upload macOS installer artifacts
         uses: actions/upload-artifact@v4
