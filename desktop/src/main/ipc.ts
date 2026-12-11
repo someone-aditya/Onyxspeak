@@ -76,6 +76,19 @@ export function registerIpcHandlers(
 
   ipcMain.handle("onyx:probeLocalRuntimes", () => backend.providers.probeLocalRuntimes());
 
+  ipcMain.handle("onyx:getOllamaCatalog", () => backend.providers.getOllamaCatalog());
+  ipcMain.handle("onyx:getDiskSpace", () => backend.providers.getDiskSpace());
+  ipcMain.handle("onyx:pullOllamaModel", async (event, modelId) => {
+    const id = z.string().min(1).parse(modelId);
+    await backend.providers.pullLocalOllamaModel(id, (progress) => {
+      event.sender.send("onyx:ollamaPullProgress", progress);
+    });
+    return backend.getState();
+  });
+  ipcMain.handle("onyx:cancelOllamaPull", (_e, modelId) =>
+    backend.providers.cancelOllamaPull(z.string().min(1).parse(modelId)),
+  );
+
   ipcMain.handle("onyx:createConversation", (_e, raw) => {
     const parsed = z
       .object({ title: z.string().optional(), projectId: z.string().nullable().optional() })

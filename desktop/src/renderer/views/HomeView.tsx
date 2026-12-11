@@ -2,8 +2,8 @@ import { useState } from "react";
 import {
   Activity,
   ArrowRight,
+  Bell,
   Bot,
-  Cpu,
   FolderKanban,
   Mic,
   MicOff,
@@ -19,6 +19,15 @@ import type {
   VoiceEngineStatus,
 } from "../../../../shared/types";
 import { DesktopFace } from "../components/DesktopFace";
+import {
+  Button,
+  Card,
+  EmptyState,
+  Input,
+  PageHeader,
+  ProgressBar,
+  StatusTag,
+} from "../components/ui/Primitives";
 import type { DesktopAppState } from "../types";
 
 interface HomeViewProps {
@@ -28,6 +37,7 @@ interface HomeViewProps {
   faceState: FaceState;
   speechAmplitude: number;
   onNavigate: (section: NavSectionId) => void;
+  onOpenConversation: (id: string) => void;
   onQuickPrompt: (prompt: string) => void;
   onToggleMic: () => void;
   onToggleFloatingFace: () => void;
@@ -41,6 +51,7 @@ export function HomeView({
   faceState,
   speechAmplitude,
   onNavigate,
+  onOpenConversation,
   onQuickPrompt,
   onToggleMic,
   onToggleFloatingFace,
@@ -64,59 +75,47 @@ export function HomeView({
 
   return (
     <div className="mx-auto max-w-7xl space-y-6 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <div className="font-mono text-xs tracking-widest text-[#38BDF8] uppercase">
-            {profile?.assistantName || "ONYX"} Intelligence Workspace
-          </div>
-          <h1 className="mt-1 text-2xl font-bold text-[#E2E8F0]">
-            Welcome back, {profile?.name || "Primary Profile"}
-          </h1>
-        </div>
-        <div className="flex flex-wrap items-center gap-2.5 text-xs">
-          <button
-            type="button"
-            onClick={() => onNavigate("ai-models")}
-            className="rounded-lg border border-[#262A33] bg-[#0F1014] px-3 py-2 text-[#E2E8F0] hover:border-[#38BDF8]/60"
-          >
-            <span className="text-[#94A3B8]">Provider: </span>
-            <span className="font-medium text-[#38BDF8]">{activeProvider?.name}</span>
-            <span className="text-[#94A3B8]"> · {state.settings.activeModelId || "none"}</span>
-          </button>
-          <button
-            type="button"
-            onClick={onToggleFloatingFace}
-            className="rounded-lg border border-[#262A33] bg-[#0F1014] px-3 py-2 text-[#E2E8F0] hover:border-[#38BDF8]/60"
-          >
-            {state.settings.background.showFloatingFace
-              ? "Hide Floating Face"
-              : "Float Digital Face"}
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        eyebrow={`${profile?.assistantName || "ONYX"} Intelligence Workspace`}
+        title={`Welcome back, ${profile?.name || "Primary Profile"}`}
+        actions={
+          <>
+            <Button variant="secondary" onClick={() => onNavigate("ai-models")}>
+              <span className="text-[#94A3B8]">Provider:</span>
+              <span className="font-semibold text-[#38BDF8]">{activeProvider?.name}</span>
+              <span className="font-mono text-[#94A3B8]">
+                · {state.settings.activeModelId || "unset"}
+              </span>
+            </Button>
+            <Button variant="secondary" onClick={onToggleFloatingFace}>
+              {state.settings.background.showFloatingFace
+                ? "Hide Floating Face"
+                : "Float Digital Face"}
+            </Button>
+          </>
+        }
+      />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
-        <div className="h-[420px] overflow-hidden rounded-xl border border-[#262A33] bg-[#0F1014]">
+        <Card className="h-[430px] overflow-hidden">
           <DesktopFace
             state={state.settings.privateMode ? "private" : faceState}
             speechAmplitude={speechAmplitude}
             customization={state.settings.faceCustomization}
             onUpdateCustomization={onUpdateFaceCustomization}
           />
-        </div>
+        </Card>
 
-        <div className="flex flex-col justify-between gap-5 rounded-xl border border-[#262A33] bg-[#0F1014] p-5">
+        <Card className="flex flex-col justify-between gap-5 p-5">
           <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-[#E2E8F0]">Quick Assistant Input</h2>
-              <button
-                type="button"
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-display text-sm font-semibold text-[#E4E7EC]">
+                Quick Assistant Input
+              </h2>
+              <Button
+                size="sm"
+                variant={voiceStatus?.micActive ? "accent-outline" : "secondary"}
                 onClick={onToggleMic}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs ${
-                  voiceStatus?.micActive
-                    ? "border-[#38BDF8] bg-[#38BDF8]/15 text-[#38BDF8]"
-                    : "border-[#262A33] bg-[#171A20] text-[#E2E8F0]"
-                }`}
               >
                 {voiceStatus?.micActive ? (
                   <Mic className="size-3.5" />
@@ -124,53 +123,60 @@ export function HomeView({
                   <MicOff className="size-3.5" />
                 )}
                 {voiceStatus?.micActive ? "Mic Active" : "Voice Input"}
-              </button>
+              </Button>
             </div>
             <form onSubmit={submitQuick} className="flex gap-2">
-              <input
+              <Input
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
                 placeholder="Ask ONYX, start a project, or run a command..."
-                className="flex-1 rounded-lg border border-[#262A33] bg-[#060709] px-3.5 py-2.5 text-sm text-[#E2E8F0] placeholder:text-[#64748B] focus:border-[#38BDF8] focus:outline-none"
+                className="flex-1 py-2.5 text-sm"
               />
-              <button
-                type="submit"
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#38BDF8] px-4 py-2.5 text-sm font-semibold text-[#060709] hover:bg-[#38BDF8]/90"
-              >
+              <Button type="submit" variant="primary" size="lg">
                 <Send className="size-4" />
                 Send
-              </button>
+              </Button>
             </form>
           </div>
 
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="rounded-lg border border-[#262A33] bg-[#060709] p-3">
-              <div className="text-[11px] text-[#94A3B8]">CPU</div>
-              <div className="mt-1 font-mono text-sm text-[#E2E8F0]">
-                {metrics?.cpuUsagePercent !== null && metrics?.cpuUsagePercent !== undefined
-                  ? `${metrics.cpuUsagePercent}%`
-                  : "Sampling…"}
+            <Card variant="inset" className="p-3 space-y-2">
+              <div className="flex items-center justify-between text-[11px] text-[#94A3B8]">
+                <span>CPU</span>
+                <span className="font-mono text-[#E4E7EC] tabular-nums">
+                  {metrics?.cpuUsagePercent !== null && metrics?.cpuUsagePercent !== undefined
+                    ? `${metrics.cpuUsagePercent}%`
+                    : "Sampling"}
+                </span>
               </div>
-            </div>
-            <div className="rounded-lg border border-[#262A33] bg-[#060709] p-3">
-              <div className="text-[11px] text-[#94A3B8]">RAM</div>
-              <div className="mt-1 font-mono text-sm text-[#E2E8F0]">
-                {metrics ? `${metrics.ramUsagePercent}%` : "Unavailable"}
+              <ProgressBar value={metrics?.cpuUsagePercent ?? 0} label="CPU usage" />
+            </Card>
+            <Card variant="inset" className="p-3 space-y-2">
+              <div className="flex items-center justify-between text-[11px] text-[#94A3B8]">
+                <span>RAM</span>
+                <span className="font-mono text-[#E4E7EC] tabular-nums">
+                  {metrics ? `${metrics.ramUsagePercent}%` : "N/A"}
+                </span>
               </div>
-            </div>
-            <div className="rounded-lg border border-[#262A33] bg-[#060709] p-3">
+              <ProgressBar value={metrics?.ramUsagePercent ?? 0} label="RAM usage" />
+            </Card>
+            <Card variant="inset" className="p-3">
               <div className="text-[11px] text-[#94A3B8]">Active Tasks</div>
-              <div className="mt-1 font-mono text-sm text-[#E2E8F0]">{activeTasks.length}</div>
-            </div>
-            <div className="rounded-lg border border-[#262A33] bg-[#060709] p-3">
-              <div className="text-[11px] text-[#94A3B8]">Mode</div>
-              <div className="mt-1 font-mono text-sm uppercase text-[#38BDF8]">
-                {state.settings.operatingMode}
+              <div className="mt-1.5 font-mono text-base font-semibold text-[#E4E7EC] tabular-nums">
+                {activeTasks.length}
               </div>
-            </div>
+            </Card>
+            <Card variant="inset" className="p-3">
+              <div className="text-[11px] text-[#94A3B8]">Mode</div>
+              <div className="mt-1.5">
+                <StatusTag tone={state.settings.operatingMode === "offline" ? "violet" : "cyan"}>
+                  {state.settings.operatingMode}
+                </StatusTag>
+              </div>
+            </Card>
           </div>
 
-          <div className="grid gap-2 sm:grid-cols-4">
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             {[
               { id: "assistant" as const, label: "Assistant", icon: Bot },
               { id: "creator-studio" as const, label: "Creator Studio", icon: Wand2 },
@@ -181,90 +187,105 @@ export function HomeView({
                 key={id}
                 type="button"
                 onClick={() => onNavigate(id)}
-                className="flex items-center justify-between rounded-lg border border-[#262A33] bg-[#171A20] px-3 py-2.5 text-xs font-medium text-[#E2E8F0] hover:border-[#38BDF8]/60"
+                className="flex items-center justify-between rounded-lg border border-[#262A33] bg-[#171A20] px-3 py-2.5 text-xs font-medium text-[#E2E8F0] transition-colors hover:border-[#38BDF8]/60"
               >
-                <span className="flex items-center gap-2">
-                  <Icon className="size-3.5 text-[#38BDF8]" />
-                  {label}
+                <span className="flex items-center gap-2 truncate">
+                  <Icon className="size-3.5 shrink-0 text-[#38BDF8]" />
+                  <span className="truncate">{label}</span>
                 </span>
-                <ArrowRight className="size-3 text-[#94A3B8]" />
+                <ArrowRight className="size-3 shrink-0 text-[#94A3B8]" />
               </button>
             ))}
           </div>
-        </div>
+        </Card>
       </div>
 
       <div className="grid gap-6 md:grid-cols-3">
-        <section className="rounded-xl border border-[#262A33] bg-[#0F1014] p-5">
+        <Card className="p-5 flex flex-col">
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="flex items-center gap-2 text-sm font-semibold text-[#E2E8F0]">
+            <h2 className="flex items-center gap-2 font-display text-sm font-semibold text-[#E4E7EC]">
               <Sparkles className="size-4 text-[#38BDF8]" />
               Recent Conversations
             </h2>
-            <button
-              type="button"
-              onClick={() => onNavigate("assistant")}
-              className="text-xs text-[#38BDF8] hover:underline"
-            >
+            <Button variant="ghost" size="sm" onClick={() => onNavigate("assistant")}>
               Open
-            </button>
+            </Button>
           </div>
           {recentConversations.length === 0 ? (
-            <p className="text-xs text-[#94A3B8]">No conversations yet.</p>
+            <EmptyState
+              icon={<Bot className="size-4" />}
+              title="No conversations yet"
+              description="Send a message above or open Assistant to start a thread."
+            />
           ) : (
             <ul className="space-y-2">
               {recentConversations.map((c) => (
-                <li
-                  key={c.id}
-                  className="truncate rounded-lg border border-[#262A33] bg-[#060709] px-3 py-2 text-xs"
-                >
-                  {c.title}
+                <li key={c.id}>
+                  <button
+                    type="button"
+                    onClick={() => onOpenConversation(c.id)}
+                    className="flex w-full items-center justify-between gap-2 rounded-lg border border-[#262A33] bg-[#060709] px-3 py-2 text-left text-xs transition-colors hover:border-[#38BDF8]/50"
+                  >
+                    <span className="truncate text-[#E2E8F0]">{c.title}</span>
+                    <span className="shrink-0 font-mono text-[10px] text-[#64748B] tabular-nums">
+                      {c.messages.length} msgs
+                    </span>
+                  </button>
                 </li>
               ))}
             </ul>
           )}
-        </section>
+        </Card>
 
-        <section className="rounded-xl border border-[#262A33] bg-[#0F1014] p-5">
+        <Card className="p-5 flex flex-col">
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="flex items-center gap-2 text-sm font-semibold text-[#E2E8F0]">
+            <h2 className="flex items-center gap-2 font-display text-sm font-semibold text-[#E4E7EC]">
               <FolderKanban className="size-4 text-[#38BDF8]" />
               Recent Projects
             </h2>
-            <button
-              type="button"
-              onClick={() => onNavigate("creator-studio")}
-              className="text-xs text-[#38BDF8] hover:underline"
-            >
+            <Button variant="ghost" size="sm" onClick={() => onNavigate("creator-studio")}>
               Studio
-            </button>
+            </Button>
           </div>
           {recentProjects.length === 0 ? (
-            <p className="text-xs text-[#94A3B8]">No Creator Studio projects yet.</p>
+            <EmptyState
+              icon={<Wand2 className="size-4" />}
+              title="No Creator Studio projects"
+              description="Build websites, apps, games, or documents locally."
+            />
           ) : (
             <ul className="space-y-2">
               {recentProjects.map((p) => (
-                <li
-                  key={p.id}
-                  className="flex items-center justify-between rounded-lg border border-[#262A33] bg-[#060709] px-3 py-2 text-xs"
-                >
-                  <span className="truncate">{p.name}</span>
-                  <span className="font-mono text-[10px] text-[#94A3B8]">{p.category}</span>
+                <li key={p.id}>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate("creator-studio")}
+                    className="flex w-full items-center justify-between gap-2 rounded-lg border border-[#262A33] bg-[#060709] px-3 py-2 text-left text-xs transition-colors hover:border-[#38BDF8]/50"
+                  >
+                    <span className="truncate text-[#E2E8F0]">{p.name}</span>
+                    <span className="shrink-0 font-mono text-[10px] text-[#94A3B8]">
+                      {p.category}
+                    </span>
+                  </button>
                 </li>
               ))}
             </ul>
           )}
-        </section>
+        </Card>
 
-        <section className="rounded-xl border border-[#262A33] bg-[#0F1014] p-5">
+        <Card className="p-5 flex flex-col">
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="flex items-center gap-2 text-sm font-semibold text-[#E2E8F0]">
-              <Cpu className="size-4 text-[#38BDF8]" />
-              Notifications
+            <h2 className="flex items-center gap-2 font-display text-sm font-semibold text-[#E4E7EC]">
+              <Bell className="size-4 text-[#38BDF8]" />
+              Activity Feed
             </h2>
           </div>
           {unreadNotifications.length === 0 ? (
-            <p className="text-xs text-[#94A3B8]">No notifications.</p>
+            <EmptyState
+              icon={<Bell className="size-4" />}
+              title="All clear"
+              description="System and task updates appear here."
+            />
           ) : (
             <ul className="space-y-2">
               {unreadNotifications.map((n) => (
@@ -272,13 +293,21 @@ export function HomeView({
                   key={n.id}
                   className="rounded-lg border border-[#262A33] bg-[#060709] p-2.5 text-xs"
                 >
-                  <div className="font-medium text-[#E2E8F0]">{n.title}</div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium text-[#E2E8F0] truncate">{n.title}</span>
+                    <span className="shrink-0 font-mono text-[10px] text-[#64748B] tabular-nums">
+                      {new Date(n.createdAt).toLocaleTimeString([], {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </span>
+                  </div>
                   <div className="mt-0.5 text-[#94A3B8]">{n.body}</div>
                 </li>
               ))}
             </ul>
           )}
-        </section>
+        </Card>
       </div>
     </div>
   );

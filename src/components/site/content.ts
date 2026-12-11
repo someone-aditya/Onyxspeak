@@ -175,33 +175,23 @@ export const FEATURE_GROUPS: Array<{ title: string; intro: string; features: Fea
       "ONYX is designed to be used by speaking. Spoken replies work today; listening needs a speech engine that runs on your computer, which is the next thing being built.",
     features: [
       {
-        title: "Hands-free conversation and interruption",
-        body: "Talk naturally and cut in while ONYX is speaking. It stops, listens and answers the new instruction, without mistaking its own voice for yours.",
-        status: "planned",
+        title: "Conversation, dictation and barge-in",
+        body: "Chat with streaming replies, dictate long-form documents, and hear ONYX speak aloud using OS text-to-speech. Interrupt mid-reply cleanly without ONYX triggering on its own voice.",
+        status: "alpha",
       },
       {
-        title: "Dictation",
-        body: "Speak for as long as you like and get an editable document: emails, essays, notes and reports, with punctuation, paragraphs, pause, resume, copy, save and export.",
-        status: "planned",
+        title: "Voice commands and Creation",
+        body: 'Say "Open Settings", "Switch to Offline Mode" or "Stop everything" to control ONYX, or describe a website, app or document to draft in Creator Studio.',
+        status: "alpha",
       },
       {
-        title: "Voice commands",
-        body: 'Say "Open Settings", "Switch to Offline Mode" or "Stop everything" to move around ONYX and control supported functions.',
-        status: "planned",
+        title: "Local Whisper transcription",
+        body: "When configured with whisper-cli and a local Whisper model on your machine, ONYX transcribes microphone recordings offline with a visible live mic indicator.",
+        status: "alpha",
       },
       {
-        title: "Creation by voice",
-        body: "Describe a website, document or app. ONYX asks what it needs to know, shows a plan, and builds only the steps you approve.",
-        status: "planned",
-      },
-      {
-        title: "Wake word and background listening",
-        body: "An optional wake phrase detected on your computer, with a clear indicator whenever the microphone is active. Audio is never sent to a cloud service to wait for it.",
-        status: "planned",
-      },
-      {
-        title: "Local speech engines",
-        body: "Speech recognition and speech synthesis that run on your computer, so voice works with no internet. Each engine shows its own status, separate from the language model.",
+        title: "Wake word and always-on listening",
+        body: "Optional background wake-phrase detection with hardware-scoped capture controls is planned for a later release.",
         status: "planned",
       },
     ],
@@ -209,37 +199,32 @@ export const FEATURE_GROUPS: Array<{ title: string; intro: string; features: Fea
   {
     title: "Your choice of AI",
     intro:
-      "ONYX does not ship with a hidden model. You decide which provider it uses, and it never switches to a paid model on its own.",
+      "ONYX does not bundle hidden models or silently charge you. A 9-step first-launch setup wizard helps you configure your mode and provider cleanly.",
     features: [
       {
-        title: "Google Gemini",
-        body: "Use your own Gemini API key for cloud models with text, vision and streaming.",
+        title: "Google Gemini, OpenRouter and custom APIs",
+        body: "Use your own Gemini API key, OpenRouter API key, or any custom OpenAI-compatible endpoint with streaming replies and model management.",
         status: "alpha",
       },
       {
         title: "Ollama and LM Studio",
-        body: "Run models on your own computer and keep working with no internet connection.",
+        body: "Run models on your own computer and keep working with no internet connection via localhost.",
         status: "alpha",
       },
       {
         title: "Online, Offline and Auto modes",
-        body: "A visible switch. Offline mode refuses every cloud provider even while Wi-Fi is on. Auto moves to a local model only if you allowed that fallback.",
+        body: "A visible switch enforced in the main backend. Offline mode refuses every cloud provider even while Wi-Fi is on. Auto moves to a local model only if you opt into fallback.",
         status: "alpha",
       },
       {
-        title: "Local runtime check",
-        body: "ONYX shows whether Ollama or LM Studio is installed, whether its server is running and whether a model is ready, with a button to the official download page.",
+        title: "Runtime check & curated Ollama downloader",
+        body: "ONYX probes whether Ollama or LM Studio is installed and running, links to their official installers, and offers a user-confirmed local Ollama model downloader with disk checks and progress.",
         status: "alpha",
-      },
-      {
-        title: "OpenRouter and custom endpoints",
-        body: "Connect OpenRouter or any OpenAI-compatible API, with a model manager for search, favourites and defaults.",
-        status: "planned",
       },
       {
         title: "Automatic model routing",
         body: "Pick the right configured model for each task, only among models you have explicitly enabled.",
-        status: "planned",
+        status: "alpha",
       },
     ],
   },
@@ -248,34 +233,29 @@ export const FEATURE_GROUPS: Array<{ title: string; intro: string; features: Fea
     intro: "Everything that touches your computer is permission-based and visible.",
     features: [
       {
-        title: "Confirmed actions",
-        body: "ONYX asks before opening links, folders or creating project folders, and records each action in an audit log.",
+        title: "Confirmed actions and audit log",
+        body: "ONYX asks before opening links, launching apps or writing project workspaces, and records actions in a local audit log.",
         status: "alpha",
       },
       {
-        title: "System monitor",
-        body: "See processor, memory and storage use, connection status and the health of the app.",
-        status: "alpha",
-      },
-      {
-        title: "ONYX Everywhere",
-        body: "A small floating assistant you can call from anywhere with a keyboard shortcut.",
+        title: "System monitor & ONYX Everywhere",
+        body: "Monitor CPU, RAM, storage, runtime status and summon the floating particle face anywhere via global shortcut or system tray.",
         status: "alpha",
       },
       {
         title: "Mission Control and agents",
-        body: "A task queue with research, coding, design, testing and file agents you can pause, resume and cancel, with an Emergency Stop.",
-        status: "planned",
+        body: "Task queue with research, coding, design, testing and file agents you can pause, resume and cancel, with approval gates and an Emergency Stop.",
+        status: "alpha",
       },
       {
         title: "Creator Studio",
-        body: "Build websites, apps, documents and designs with ONYX and download the finished project.",
-        status: "planned",
+        body: "Build real multi-file website, app, game and document project scaffolds in workspace folders and export ZIP packages.",
+        status: "alpha",
       },
       {
-        title: "Knowledge Library, integrations and plugins",
-        body: "Your own documents and notes as context, connections to the apps you use, and plugins you approve.",
-        status: "planned",
+        title: "Knowledge Library and integrations",
+        body: "Index your own PDF, DOCX, CSV, JSON, Markdown and text documents for local retrieval, and connect local apps like VS Code and Terminal.",
+        status: "alpha",
       },
     ],
   },
@@ -321,26 +301,26 @@ export const VOICE_MODES: Array<{
   {
     title: "Conversation",
     say: "\u201cExplain that in simpler words.\u201d",
-    body: "Talk with ONYX and hear it answer. Today you type and ONYX speaks; hands-free listening and interrupting it mid-sentence are being built.",
+    body: "Talk with ONYX via text or microphone capture (with local Whisper STT when installed) and hear spoken OS TTS replies with barge-in interruption.",
     status: "alpha",
   },
   {
     title: "Dictation",
     say: "\u201cStart dictation. Write an email to my teacher\u2026\u201d",
-    body: "Keep speaking and ONYX writes an editable document, without stopping when you pause to think.",
-    status: "planned",
+    body: "Keep speaking or dictating notes directly into an editable document inside Assistant, then copy, export or save locally.",
+    status: "alpha",
   },
   {
     title: "Command",
     say: "\u201cSwitch to Offline Mode.\u201d",
-    body: "Move around ONYX and control supported functions of your computer by saying what you want.",
-    status: "planned",
+    body: "Navigate between desktop views, switch operating modes, pause queues or open Integrations via quick commands.",
+    status: "alpha",
   },
   {
     title: "Creation",
     say: "\u201cCreate a modern portfolio website.\u201d",
-    body: "Describe what you want made. ONYX plans it, asks before acting and gives you the real files.",
-    status: "planned",
+    body: "Describe what you want made. ONYX plans it in Mission Control or Creator Studio, asks before writing files and exports real ZIP projects.",
+    status: "alpha",
   },
 ];
 
@@ -452,12 +432,12 @@ export const DEPENDENCIES: Dependency[] = [
     url: "https://ollama.com/download",
     urlLabel: "Official Ollama download page",
     summary:
-      "A small program that runs AI models on your computer and is controlled from a terminal. A good choice if you want the simplest setup.",
+      "A lightweight local AI runtime controlled via terminal or background service. Once installed, you can pull official library models right inside ONYX AI Models (with disk check and confirmation) or via terminal.",
     steps: [
-      "Open the official Ollama download page and install it for your system.",
-      "Open a terminal (on Windows: PowerShell) and download a model, for example: ollama pull llama3.2. This step needs internet and a few gigabytes of disk space.",
-      "Leave Ollama running. It normally starts by itself and sits in the system tray.",
-      "In ONYX, open AI Models. ONYX shows that Ollama is running and lists the model. Choose it and switch to Offline mode.",
+      "Open the official Ollama download page and install Ollama for Windows or macOS.",
+      "Make sure Ollama is running (it usually starts automatically in the background).",
+      "Download a model either in terminal (e.g. ollama pull llama3.2:3b) OR inside ONYX Desktop -> AI Models from the curated official catalog after confirming disk space and download size.",
+      "Once finished, select your local model and switch ONYX to Offline Mode.",
     ],
   },
   {
@@ -465,12 +445,12 @@ export const DEPENDENCIES: Dependency[] = [
     url: "https://lmstudio.ai/",
     urlLabel: "Official LM Studio website",
     summary:
-      "A desktop program with its own window for finding, downloading and running AI models. A good choice if you prefer buttons to a terminal.",
+      "A desktop program with its own graphical interface for finding, downloading and running GGUF AI models locally. Great if you prefer visual model browsing.",
     steps: [
-      "Open the official LM Studio website, download it and install it.",
-      "In LM Studio, search for a model that fits your computer's memory and download it. This step needs internet.",
-      "Open the Developer tab in LM Studio, start the local server and load the model.",
-      "In ONYX, open AI Models. ONYX shows that the LM Studio server is running and lists the loaded model. Choose it and switch to Offline mode.",
+      "Open the official LM Studio website, download it and install it for Windows or macOS.",
+      "In LM Studio, search for a model that fits your computer's RAM and download it.",
+      "Open the Developer tab in LM Studio, start the local server on port 1234 and load the model.",
+      "In ONYX Desktop -> AI Models, probe local runtimes. ONYX detects the running LM Studio server and loaded model for Offline Mode.",
     ],
   },
 ];
@@ -606,10 +586,18 @@ export const PLATFORMS: Array<{
 
 export const REQUIREMENTS: Array<[string, string]> = [
   ["Operating system", "Windows 10 (21H2 or later) or Windows 11, 64-bit"],
-  ["Processor", "Dual-core 2.0 GHz or faster"],
-  ["Memory", "4 GB RAM (8 GB or more for local models)"],
-  ["Graphics", "Integrated graphics are enough"],
-  ["Disk space", "About 350 MB for ONYX itself"],
+  ["Processor", "Dual-core 2.0 GHz or faster (x64)"],
+  ["Memory", "4 GB RAM (8 GB+ recommended for local models)"],
+  ["Graphics", "Integrated graphics are enough (WebGL optional for 3D face)"],
+  ["Disk space", "About 350 MB for ONYX + storage for optional local models"],
+];
+
+export const MAC_REQUIREMENTS: Array<[string, string]> = [
+  ["Operating system", "macOS 11 (Big Sur) or later"],
+  ["Processor", "Apple Silicon (M-series) or Intel x86_64"],
+  ["Memory", "8 GB unified memory / RAM recommended for local models"],
+  ["Graphics", "Metal / WebGL supported (2D fallback included)"],
+  ["Disk space", "About 350 MB for ONYX + storage for optional local models"],
 ];
 
 export const SECURITY_POINTS: Array<{ title: string; body: string }> = [
@@ -646,7 +634,7 @@ export const FAQ: Array<{ q: string; a: string }> = [
   },
   {
     q: "Can I control ONYX with my voice?",
-    a: "That is what ONYX is designed for. In the current alpha ONYX speaks its replies and you type. Hands-free listening, dictation, voice commands and a wake word need a speech engine that runs on your computer, which is being built next. Installing Ollama or LM Studio does not add speech recognition or a voice.",
+    a: "Yes inside the installed desktop app. ONYX uses OS text-to-speech for spoken replies with barge-in interruption, and uses local Whisper speech-to-text when whisper-cli and a local model are present. Installing Ollama or LM Studio alone does not add speech recognition.",
   },
   {
     q: "Is ONYX free?",
@@ -654,11 +642,11 @@ export const FAQ: Array<{ q: string; a: string }> = [
   },
   {
     q: "Which AI models does it use?",
-    a: "The ones you configure. The current alpha works with Google Gemini, Ollama and LM Studio, and lets you switch between Online, Offline and Auto modes. OpenRouter and custom OpenAI-compatible endpoints are planned.",
+    a: "The ones you configure during the first-launch setup wizard or AI Models view: Google Gemini, OpenRouter, custom OpenAI-compatible endpoints, Ollama, and LM Studio across Online, Offline and Auto modes.",
   },
   {
     q: "Why does the Download page say an installer is not available?",
-    a: "The Download page only lists installers that have really been published on GitHub Releases. If none is published yet for your system, it says so instead of offering a link that does not work.",
+    a: "The Download page only lists installers that have really been published on GitHub Releases. If none is published yet for Windows or macOS, it says Coming Soon instead of offering a link that does not work.",
   },
   {
     q: "Where is my data stored?",
@@ -677,16 +665,17 @@ export const DOCS: Array<{
     id: "install",
     title: "Install ONYX",
     paragraphs: [
-      "Open the Download page and choose your operating system. When a release has been published you get the real installer file from GitHub Releases.",
-      "ONYX is not code-signed yet, so Windows may show an unknown publisher warning the first time you run the installer. Choose More info, then Run anyway.",
+      "Open the Download page and choose Windows (.exe) or macOS (.dmg). When a release has been published you get the real installer file directly from GitHub Releases.",
+      "When you launch ONYX Desktop for the first time, the 9-step Setup Wizard walks you through choosing Online, Offline or Auto mode, configuring keys or local runtimes, and setting voice and memory preferences.",
+      "ONYX is not code-signed yet, so Windows SmartScreen or macOS Gatekeeper may show an unknown publisher prompt on first launch.",
     ],
   },
   {
     id: "providers",
     title: "Connect an AI provider",
     paragraphs: [
-      "ONYX needs a model to think with. Open the Control Centre inside the app and choose AI Providers.",
-      "For Google Gemini, paste your own API key. It is encrypted by your operating system and never shown in full again. For Ollama or LM Studio, start the local server and ONYX will detect it at its default address.",
+      "ONYX needs a model to think with. Configure it during the Setup Wizard or later inside AI Models.",
+      "For Google Gemini, OpenRouter, or a custom OpenAI-compatible endpoint, paste your own API key. It is encrypted with your operating system's credential protection and never stored in plaintext. For Ollama or LM Studio, start the local server and ONYX probes localhost automatically.",
     ],
     links: [
       { label: "Get a Gemini API key", url: "https://aistudio.google.com/apikey" },
@@ -698,16 +687,16 @@ export const DOCS: Array<{
     id: "modes",
     title: "Online, Offline and Auto modes",
     paragraphs: [
-      "The mode switch is always visible in the app, and ONYX shows which provider is answering.",
-      "Online uses your cloud provider. Offline uses local models only and refuses to contact a cloud AI provider, whether or not Wi-Fi is on. Auto uses your online model and moves to a local model only when the online one is unreachable and you have switched on local fallback.",
+      "The mode switch is always visible in the desktop sidebar, and ONYX enforces routing in the main desktop process.",
+      "Online uses your cloud provider. Offline uses local models on localhost only and blocks every cloud request, even when Wi-Fi is on. Auto uses your primary provider and only moves to a local fallback if you opted into that setting.",
     ],
   },
   {
     id: "local-models",
     title: "Set up a local model",
     paragraphs: [
-      "For Offline mode you need either Ollama or LM Studio, not both, and at least one downloaded model. The Downloads page has step-by-step instructions for each.",
-      "Inside ONYX, AI Models shows whether each runtime is installed, whether its server is running and whether a model is ready. ONYX never downloads or installs them for you. Larger models need more memory: as a rough guide, small models run in 8 GB of RAM, and bigger ones need 16 GB or more.",
+      "Installing ONYX does not bundle local models or runtimes. For Offline mode you need either Ollama or LM Studio installed on your computer, plus at least one downloaded model.",
+      "Inside ONYX Desktop -> AI Models, ONYX checks whether Ollama or LM Studio is installed and running. If Ollama is running, you can either run `ollama pull` in terminal or pick from the curated official Ollama catalog inside ONYX with disk-space checks, confirmation, download progress and cancellation.",
     ],
     links: [
       { label: "Ollama download", url: "https://ollama.com/download" },
@@ -718,23 +707,23 @@ export const DOCS: Array<{
     id: "voice",
     title: "Voice",
     paragraphs: [
-      "ONYX speaks its replies using the voices installed on your computer, and you can choose the voice and speed or mute it.",
-      "Listening, dictation, voice commands and the wake word depend on a speech recognition engine that runs locally. It is in development and is not part of the current alpha. A language model runtime such as Ollama does not provide speech recognition or speech synthesis.",
+      "ONYX speaks its replies using the voices installed on your computer, and supports microphone barge-in interruption while ONYX is speaking.",
+      "Offline microphone transcription uses a local whisper.cpp binary and model file configured in Voice Settings so spoken audio stays on your computer. An external language model runtime such as Ollama does not provide speech recognition or TTS.",
     ],
   },
   {
     id: "openrouter",
-    title: "OpenRouter keys (planned provider)",
+    title: "OpenRouter & Custom Endpoints",
     paragraphs: [
-      "OpenRouter support is planned. When it arrives, this is how you will create a key.",
+      "ONYX Desktop supports OpenRouter and any custom OpenAI-compatible HTTP endpoint via the AI Models view.",
     ],
     steps: [
       "Create an account at openrouter.ai.",
       "Open the API keys page in your OpenRouter settings.",
       "Create a new key and give it a clear name such as ONYX Desktop.",
       "Set a spending limit so usage never exceeds your budget.",
-      "Copy the key once and paste it into ONYX. Never post it in public places.",
-      "Test the connection, then choose a model in the Model Manager.",
+      "Copy the key once and paste it into ONYX AI Models. Never post it in public places.",
+      "Test the connection, fetch available models, then choose your default model.",
     ],
     links: [
       { label: "OpenRouter", url: "https://openrouter.ai/" },
@@ -748,7 +737,7 @@ export const DOCS: Array<{
     title: "Privacy and your data",
     paragraphs: [
       "Conversations, approved memories and backups are saved in the ONYX data folder on your computer. Deleting a conversation moves it to the Recovery Centre before it is removed for good.",
-      "When you use a cloud provider, your messages are sent to that provider under their terms. With a local model nothing leaves your computer.",
+      "When you use a cloud provider, your messages are sent to that provider under their terms. With a local model in Offline Mode nothing leaves your computer.",
     ],
   },
   {
@@ -762,9 +751,9 @@ export const DOCS: Array<{
     id: "source",
     title: "Build from source",
     paragraphs: [
-      "ONYX is open source. The repository contains the website, the desktop application and the release workflows, with setup instructions in its README.",
+      "ONYX is open source. The repository contains the official website, the Electron desktop application and the GitHub Actions release workflows, with setup instructions in its README.",
     ],
-    links: [{ label: "ONYX on GitHub", url: "https://github.com/someone-aditya/OnyxAI" }],
+    links: [{ label: "ONYX on GitHub", url: BRAND.repoUrl }],
   },
 ];
 

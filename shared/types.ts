@@ -301,6 +301,7 @@ export interface UserProfile {
 }
 
 export interface AppSettings {
+  onboardingCompleted: boolean;
   activeProfileId: string;
   profiles: UserProfile[];
   operatingMode: OperatingMode;
@@ -332,6 +333,30 @@ export interface AppSettings {
     dismissedVersion: string | null;
   };
   developerMode: boolean;
+}
+
+export interface OllamaCatalogEntry {
+  id: string;
+  name: string;
+  parameterSize: string;
+  estimatedSizeLabel: string;
+  estimatedBytes: number;
+  recommendedRamGb: number;
+  summary: string;
+  capabilities: {
+    text: boolean;
+    vision: boolean;
+    tools: boolean;
+  };
+}
+
+export interface OllamaPullProgress {
+  modelId: string;
+  status: "starting" | "downloading" | "verifying" | "completed" | "cancelled" | "error";
+  completedBytes: number;
+  totalBytes: number;
+  percent: number;
+  message: string;
 }
 
 export interface UpdateState {

@@ -9,6 +9,8 @@ import type {
   CapabilityKey,
   LocalRuntimeDiagnostic,
   ModelInfo,
+  OllamaCatalogEntry,
+  OllamaPullProgress,
   ProviderConfig,
   ProviderId,
 } from "../../../../shared/types";
@@ -16,7 +18,13 @@ import type { LocalDatabase } from "../../database/store";
 import type { SecretVault } from "../../main/secrets";
 import { GeminiAdapter } from "./gemini";
 import { probeLmStudioRuntime } from "./lmstudio";
-import { OllamaAdapter, probeOllamaRuntime } from "./ollama";
+import {
+  checkDiskSpaceBytes,
+  OLLAMA_OFFICIAL_CATALOG,
+  OllamaAdapter,
+  probeOllamaRuntime,
+  pullOllamaModel,
+} from "./ollama";
 import { OpenAiCompatAdapter } from "./openai-compat";
 import type { AiProviderAdapter, ConnectionTestResult, ProviderChatMessage } from "./types";
 
@@ -32,6 +40,7 @@ export class ProviderManager {
   private readonly adapters: Record<ProviderId, AiProviderAdapter>;
   private readonly modelsCache: Partial<Record<ProviderId, ModelInfo[]>> = {};
   private readonly activeRequests = new Map<string, AbortController>();
+  private readonly activePulls = new Map<string, AbortController>();
 
   constructor(db: LocalDatabase, vault: SecretVault) {
     this.db = db;
@@ -237,5 +246,78 @@ export class ProviderManager {
       controller.abort();
     }
     this.activeRequests.clear();
+    for (const controller of this.activePulls.values()) {
+      controller.abort();
+    }
+    this.activePulls.clear();
+  }
+
+  getOllamaCatalog(): OllamaCatalogEntry[] {
+    return OLLAMA_OFFICIAL_CATALOG;
+  }
+
+  getDiskSpace(): { freeBytes: number | null; totalBytes: number | null } {
+    return checkDiskSpaceBytes(this.db.dataDir);
+  }
+
+  async pullLocalOllamaModel(
+    modelId: string,
+    onProgress: (progress: OllamaPullProgress) => void,
+  ): Promise<void> {
+    if (this.activePulls.has(modelId)) {
+      throw new Error(`Model ${modelId} is already downloading.`);
+    }
+    const snap = this.db.getSnapshot();
+    const controller = new AbortController();
+    this.activePulls.set(modelId, controller);
+    try {
+      await pullOllamaModel({
+        endpoint: snap.providers.ollama.endpoint,
+        modelId,
+        dataDir: this.db.dataDir,
+        signal: controller.signal,
+        onProgress,
+      });
+      await this.probeLocalRuntimes();
+      this.db.appendAudit({
+        actor: "ProviderManager",
+        action: "pull_local_model",
+        target: modelId,
+        approved: true,
+        result: "success",
+      });
+    } catch (err) {
+      if (controller.signal.aborted) {
+        onProgress({
+          modelId,
+          status: "cancelled",
+          completedBytes: 0,
+          totalBytes: 0,
+          percent: 0,
+          message: `Download cancelled for ${modelId}.`,
+        });
+        return;
+      }
+      const message = err instanceof Error ? err.message : "Failed to download Ollama model.";
+      onProgress({
+        modelId,
+        status: "error",
+        completedBytes: 0,
+        totalBytes: 0,
+        percent: 0,
+        message,
+      });
+      throw err;
+    } finally {
+      this.activePulls.delete(modelId);
+    }
+  }
+
+  cancelOllamaPull(modelId: string): boolean {
+    const controller = this.activePulls.get(modelId);
+    if (!controller) return false;
+    controller.abort();
+    this.activePulls.delete(modelId);
+    return true;
   }
 }

@@ -35,6 +35,7 @@ export interface OnyxDatabaseSchema {
 
 export function createDefaultSettings(): AppSettings {
   return {
+    onboardingCompleted: false,
     activeProfileId: "default",
     profiles: [
       {

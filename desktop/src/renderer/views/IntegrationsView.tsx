@@ -9,6 +9,14 @@ import {
   XCircle,
 } from "lucide-react";
 import type { PermissionKey } from "../../../../shared/types";
+import {
+  Button,
+  Card,
+  EmptyState,
+  InlineAlert,
+  PageHeader,
+  StatusTag,
+} from "../components/ui/Primitives";
 import type { DesktopAppState } from "../types";
 
 interface IntegrationsViewProps {
@@ -52,86 +60,84 @@ export function IntegrationsView({
 
   return (
     <div className="mx-auto max-w-7xl space-y-6 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-[#E2E8F0]">Integrations & Permissions</h1>
-          <p className="mt-1 text-sm text-[#94A3B8]">
-            Manage local app integrations, computer-control permissions, and the action audit log.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {(["integrations", "permissions", "audit"] as const).map((t) => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => setTab(t)}
-              className={`rounded-lg border px-3 py-1.5 text-xs capitalize transition-colors ${
-                tab === t
-                  ? "border-[#38BDF8] bg-[#38BDF8]/15 text-[#38BDF8]"
-                  : "border-[#262A33] bg-[#0F1014] text-[#94A3B8] hover:text-[#E2E8F0]"
-              }`}
-            >
-              {t === "audit" ? `Audit Log (${state.auditLog.length})` : t}
-            </button>
-          ))}
-        </div>
-      </div>
+      <PageHeader
+        eyebrow="Desktop Control"
+        title="Integrations & Permissions"
+        description="Manage local app integrations, computer-control permission scopes, and the recorded action audit log."
+        actions={
+          <div
+            role="tablist"
+            aria-label="Integrations sections"
+            className="flex items-center gap-1.5"
+          >
+            {(["integrations", "permissions", "audit"] as const).map((t) => (
+              <Button
+                key={t}
+                role="tab"
+                aria-selected={tab === t}
+                size="sm"
+                variant={tab === t ? "accent-outline" : "secondary"}
+                onClick={() => setTab(t)}
+                className="capitalize"
+              >
+                {t === "audit" ? `Audit Log (${state.auditLog.length})` : t}
+              </Button>
+            ))}
+          </div>
+        }
+      />
 
       {launchFeedback && (
-        <div className="rounded-lg border border-[#262A33] bg-[#0F1014] px-4 py-3 text-xs text-[#E2E8F0]">
+        <InlineAlert tone="info" onDismiss={() => setLaunchFeedback(null)}>
           {launchFeedback}
-        </div>
+        </InlineAlert>
       )}
 
       {tab === "integrations" && (
         <div className="space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="text-xs text-[#94A3B8]">
               Detected binaries on this machine are verified before enabling or launching.
             </span>
-            <button
-              type="button"
-              onClick={handleDetect}
-              disabled={detecting}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#262A33] bg-[#0F1014] px-3 py-1.5 text-xs text-[#E2E8F0] hover:border-[#38BDF8]/60 disabled:opacity-60"
-            >
-              <RefreshCw className={`size-3.5 ${detecting ? "animate-spin" : ""}`} />
+            <Button size="sm" loading={detecting} onClick={handleDetect}>
+              {!detecting && <RefreshCw className="size-3.5" />}
               {detecting ? "Scanning…" : "Detect Installed Apps"}
-            </button>
+            </Button>
           </div>
 
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {state.integrations.map((plugin) => (
-              <div
-                key={plugin.id}
-                className="flex flex-col justify-between rounded-xl border border-[#262A33] bg-[#0F1014] p-5"
-              >
+              <Card key={plugin.id} className="flex flex-col justify-between p-5">
                 <div className="space-y-2.5">
                   <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <Plug className="size-4 text-[#38BDF8]" />
-                      <h2 className="font-semibold text-[#E2E8F0]">{plugin.name}</h2>
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Plug className="size-4 shrink-0 text-[#38BDF8]" />
+                      <h2 className="font-display font-semibold text-[#E4E7EC] truncate">
+                        {plugin.name}
+                      </h2>
                     </div>
-                    <span
-                      className={`rounded-md px-2 py-0.5 font-mono text-[10px] uppercase ${
-                        plugin.installed
-                          ? "bg-emerald-500/15 text-emerald-300"
-                          : "bg-[#171A20] text-[#94A3B8]"
-                      }`}
+                    <StatusTag
+                      tone={plugin.installed ? "success" : "neutral"}
+                      icon={
+                        plugin.installed ? (
+                          <CheckCircle2 className="size-3" />
+                        ) : (
+                          <XCircle className="size-3" />
+                        )
+                      }
                     >
                       {plugin.installed ? "Detected" : "Not Detected"}
-                    </span>
+                    </StatusTag>
                   </div>
-                  <p className="text-xs text-[#94A3B8]">{plugin.description}</p>
+                  <p className="text-xs leading-relaxed text-[#94A3B8]">{plugin.description}</p>
                   <div className="font-mono text-[11px] text-[#64748B]">
                     Executable: {plugin.executableHint}
                   </div>
-                  <div className="flex flex-wrap gap-1">
+                  <div className="flex flex-wrap gap-1.5">
                     {plugin.permissions.map((perm) => (
                       <span
                         key={perm}
-                        className="rounded border border-[#262A33] bg-[#060709] px-1.5 py-0.5 text-[10px] text-[#94A3B8]"
+                        className="rounded border border-[#262A33] bg-[#060709] px-1.5 py-0.5 font-mono text-[10px] text-[#94A3B8]"
                       >
                         {perm}
                       </span>
@@ -140,7 +146,7 @@ export function IntegrationsView({
                 </div>
 
                 <div className="mt-4 flex items-center justify-between border-t border-[#262A33] pt-3">
-                  <label className="flex items-center gap-2 text-xs text-[#E2E8F0]">
+                  <label className="flex items-center gap-2 text-xs text-[#E2E8F0] cursor-pointer">
                     <input
                       type="checkbox"
                       checked={plugin.enabled}
@@ -150,17 +156,16 @@ export function IntegrationsView({
                     Enabled
                   </label>
 
-                  <button
-                    type="button"
+                  <Button
+                    size="sm"
                     disabled={!plugin.installed || !plugin.enabled}
                     onClick={() => void handleLaunch(plugin.id)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[#262A33] bg-[#171A20] px-2.5 py-1 text-xs text-[#E2E8F0] hover:border-[#38BDF8]/60 disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <ExternalLink className="size-3" />
                     Launch
-                  </button>
+                  </Button>
                 </div>
-              </div>
+              </Card>
             ))}
           </div>
         </div>
@@ -169,22 +174,21 @@ export function IntegrationsView({
       {tab === "permissions" && (
         <div className="space-y-3">
           {state.permissions.map((perm) => (
-            <div
-              key={perm.key}
-              className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#262A33] bg-[#0F1014] p-4"
-            >
+            <Card key={perm.key} className="flex flex-wrap items-center justify-between gap-4 p-4">
               <div className="flex items-start gap-3">
                 <ShieldCheck
-                  className={`mt-0.5 size-5 ${perm.enabled ? "text-[#38BDF8]" : "text-[#64748B]"}`}
+                  className={`mt-0.5 size-5 shrink-0 ${perm.enabled ? "text-[#38BDF8]" : "text-[#64748B]"}`}
                 />
                 <div>
-                  <div className="font-medium text-[#E2E8F0]">{perm.label}</div>
+                  <div className="font-display text-sm font-medium text-[#E4E7EC]">
+                    {perm.label}
+                  </div>
                   <div className="text-xs text-[#94A3B8]">{perm.description}</div>
                 </div>
               </div>
 
               <div className="flex items-center gap-5 text-xs">
-                <label className="flex items-center gap-2 text-[#E2E8F0]">
+                <label className="flex items-center gap-2 text-[#E2E8F0] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={perm.requireConfirmation}
@@ -194,29 +198,35 @@ export function IntegrationsView({
                   Require Confirmation
                 </label>
 
-                <label className="flex items-center gap-2 font-medium text-[#E2E8F0]">
+                <label className="flex items-center gap-2 font-medium text-[#E2E8F0] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={perm.enabled}
                     onChange={(e) => void onTogglePermission(perm.key, e.target.checked)}
                     className="accent-[#38BDF8]"
                   />
-                  {perm.enabled ? "Granted" : "Denied"}
+                  <StatusTag tone={perm.enabled ? "success" : "neutral"}>
+                    {perm.enabled ? "Granted" : "Denied"}
+                  </StatusTag>
                 </label>
               </div>
-            </div>
+            </Card>
           ))}
         </div>
       )}
 
       {tab === "audit" && (
-        <div className="rounded-xl border border-[#262A33] bg-[#0F1014] p-5">
-          <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-[#E2E8F0]">
+        <Card className="p-5">
+          <div className="mb-3 flex items-center gap-2 font-display text-sm font-semibold text-[#E4E7EC]">
             <Terminal className="size-4 text-[#38BDF8]" />
-            Security & Action Audit Log
+            Security &amp; Action Audit Log
           </div>
           {state.auditLog.length === 0 ? (
-            <p className="text-xs text-[#94A3B8]">No audited actions recorded yet.</p>
+            <EmptyState
+              icon={<Terminal className="size-4" />}
+              title="No audited actions yet"
+              description="Every permission-gated command, launch, and file operation is logged locally."
+            />
           ) : (
             <div className="max-h-[520px] space-y-2 overflow-y-auto">
               {state.auditLog.map((entry) => (
@@ -224,25 +234,25 @@ export function IntegrationsView({
                   key={entry.id}
                   className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#262A33] bg-[#060709] px-3 py-2 text-xs"
                 >
-                  <div className="flex items-center gap-2.5">
+                  <div className="flex items-center gap-2.5 min-w-0">
                     {entry.result === "success" ? (
-                      <CheckCircle2 className="size-3.5 text-emerald-400" />
+                      <CheckCircle2 className="size-3.5 shrink-0 text-emerald-400" />
                     ) : (
-                      <XCircle className="size-3.5 text-red-400" />
+                      <XCircle className="size-3.5 shrink-0 text-red-400" />
                     )}
                     <span className="font-mono text-[#38BDF8]">{entry.actor}</span>
                     <span className="text-[#E2E8F0]">{entry.action}</span>
-                    <span className="text-[#94A3B8]">→ {entry.target}</span>
+                    <span className="text-[#94A3B8] truncate">→ {entry.target}</span>
                     {entry.detail && <span className="text-[#64748B]">({entry.detail})</span>}
                   </div>
-                  <div className="font-mono text-[10px] text-[#64748B]">
+                  <div className="font-mono text-[10px] text-[#64748B] tabular-nums">
                     {new Date(entry.timestamp).toLocaleString()}
                   </div>
                 </div>
               ))}
             </div>
           )}
-        </div>
+        </Card>
       )}
     </div>
   );

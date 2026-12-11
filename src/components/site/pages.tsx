@@ -27,6 +27,7 @@ import {
   FEATURE_GROUPS,
   HIGHLIGHTS,
   LEGAL_UPDATED,
+  MAC_REQUIREMENTS,
   PLATFORMS,
   PRIVACY,
   REQUIREMENTS,
@@ -129,11 +130,11 @@ function External({
 
 function StatusTag({ status }: { status: FeatureStatus }) {
   return status === "alpha" ? (
-    <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-cyan/40 px-2 py-0.5 text-[11px] text-cyan">
+    <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-cyan/35 bg-cyan/10 px-2 py-0.5 font-mono text-[11px] text-cyan">
       <CheckCircle2 className="size-3" /> In the alpha
     </span>
   ) : (
-    <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground">
+    <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border bg-background px-2 py-0.5 font-mono text-[11px] text-muted-foreground">
       <Clock className="size-3" /> Planned
     </span>
   );
@@ -144,7 +145,7 @@ function StepList() {
     <ol className="grid gap-5 md:grid-cols-2 lg:grid-cols-4">
       {STEPS.map((step, i) => (
         <li key={step.title} className={`${card} space-y-3 p-6`}>
-          <div className="font-mono text-sm text-cyan">0{i + 1}</div>
+          <div className="font-mono text-sm text-cyan tabular-nums">0{i + 1}</div>
           <h3 className="font-display text-lg font-semibold text-foreground">{step.title}</h3>
           <p className="text-sm leading-relaxed text-muted-foreground">{step.body}</p>
         </li>
@@ -182,12 +183,14 @@ function LatestRelease({ state }: { state: ReleaseState }) {
     <div className="space-y-1">
       <div className="flex flex-wrap items-center gap-3">
         <div className="font-display text-lg font-semibold text-foreground">{release.name}</div>
-        <span className="rounded-full border border-border px-2 py-0.5 font-mono text-[11px] text-muted-foreground">
+        <span className="rounded-md border border-border bg-background px-2 py-0.5 font-mono text-[11px] text-muted-foreground tabular-nums">
           {release.tag}
           {release.prerelease ? " · beta" : ""}
         </span>
       </div>
-      <p className="text-sm text-muted-foreground">Published {formatDate(release.publishedAt)}</p>
+      <p className="text-sm text-muted-foreground tabular-nums">
+        Published {formatDate(release.publishedAt)}
+      </p>
     </div>
   );
 }
@@ -218,7 +221,7 @@ export function HomePage() {
               </SiteLink>
             </div>
             <p className="text-xs text-muted-foreground">
-              Windows first · macOS and Linux builds in preparation · Created by {BRAND.creator}
+              Windows (.exe) &amp; macOS (.dmg) desktop installers · Created by {BRAND.creator}
             </p>
           </div>
           <FacePreview />
@@ -786,7 +789,7 @@ function TargetCard({
           <div className="font-mono text-xs text-cyan">{target.file}</div>
         </div>
         {mine ? (
-          <span className="shrink-0 rounded-full border border-cyan/40 px-2 py-0.5 text-[11px] text-cyan">
+          <span className="shrink-0 rounded-md border border-cyan/35 bg-cyan/10 px-2 py-0.5 font-mono text-[11px] text-cyan">
             Your system
           </span>
         ) : null}
@@ -794,7 +797,7 @@ function TargetCard({
 
       <div aria-live="polite" className="space-y-3">
         {target.kind === "future" ? (
-          <div className="inline-flex items-center gap-2 rounded-full border border-border px-3 py-1 text-xs text-muted-foreground">
+          <div className="inline-flex items-center gap-2 rounded-md border border-border bg-background px-2.5 py-1 text-xs text-muted-foreground">
             <Clock className="size-3.5" />
             Coming later
           </div>
@@ -806,7 +809,7 @@ function TargetCard({
           </p>
         ) : choice ? (
           <>
-            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm tabular-nums">
               <dt className="text-muted-foreground">Version</dt>
               <dd className="font-mono text-foreground">
                 {choice.release.tag}
@@ -833,9 +836,9 @@ function TargetCard({
             </External>
           </>
         ) : (
-          <div className="inline-flex items-center gap-2 rounded-full border border-border px-3 py-1 text-xs text-muted-foreground">
+          <div className="inline-flex items-center gap-2 rounded-md border border-border bg-background px-2.5 py-1 text-xs text-muted-foreground">
             <Clock className="size-3.5" />
-            Release not available yet
+            Coming Soon · Release not published yet
           </div>
         )}
       </div>
@@ -874,12 +877,24 @@ export function DownloadPage() {
       </PageIntro>
 
       <section className="space-y-6">
-        <SectionHead eyebrow="The application" title="ONYX for your computer" />
+        <SectionHead eyebrow="The application" title="ONYX for Windows and macOS" />
         <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-          {DOWNLOAD_TARGETS.map((target) => (
+          {DOWNLOAD_TARGETS.filter((target) => target.kind === "release").map((target) => (
             <TargetCard key={target.id} target={target} state={state} mine={os === target.os} />
           ))}
         </div>
+
+        <div className="space-y-3 pt-2">
+          <div className="font-mono text-xs tracking-widest text-muted-foreground uppercase">
+            Deferred platforms (future releases)
+          </div>
+          <div className="grid gap-4 md:grid-cols-3">
+            {DOWNLOAD_TARGETS.filter((target) => target.kind === "future").map((target) => (
+              <TargetCard key={target.id} target={target} state={state} mine={os === target.os} />
+            ))}
+          </div>
+        </div>
+
         <div className="flex flex-wrap items-center gap-3">
           <External href={BRAND.releasesUrl}>All releases on GitHub</External>
           <SiteLink to="changelog" className={quietBtn}>
@@ -940,28 +955,45 @@ export function DownloadPage() {
         </div>
       </section>
 
-      <section className="grid gap-6 lg:grid-cols-2">
-        <div className={`${card} space-y-3 p-6`}>
-          <h2 className="font-display text-base font-semibold text-foreground">
-            Minimum requirements (Windows)
-          </h2>
-          <dl className="divide-y divide-border text-sm">
-            {REQUIREMENTS.map(([k, v]) => (
-              <div key={k} className="grid gap-1 py-2.5 sm:grid-cols-[130px_minmax(0,1fr)]">
-                <dt className="text-muted-foreground">{k}</dt>
-                <dd className="text-foreground">{v}</dd>
-              </div>
-            ))}
-          </dl>
+      <section className="space-y-6">
+        <SectionHead eyebrow="System requirements" title="Minimum desktop hardware &amp; OS" />
+        <div className="grid gap-6 lg:grid-cols-2">
+          <div className={`${card} space-y-3 p-6`}>
+            <h2 className="font-display text-base font-semibold text-foreground">
+              Windows requirements
+            </h2>
+            <dl className="divide-y divide-border text-sm">
+              {REQUIREMENTS.map(([k, v]) => (
+                <div key={k} className="grid gap-1 py-2.5 sm:grid-cols-[130px_minmax(0,1fr)]">
+                  <dt className="text-muted-foreground">{k}</dt>
+                  <dd className="text-foreground">{v}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+          <div className={`${card} space-y-3 p-6`}>
+            <h2 className="font-display text-base font-semibold text-foreground">
+              macOS requirements
+            </h2>
+            <dl className="divide-y divide-border text-sm">
+              {MAC_REQUIREMENTS.map(([k, v]) => (
+                <div key={k} className="grid gap-1 py-2.5 sm:grid-cols-[130px_minmax(0,1fr)]">
+                  <dt className="text-muted-foreground">{k}</dt>
+                  <dd className="text-foreground">{v}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
         </div>
         <div className={`${card} space-y-3 p-6`}>
           <h2 className="font-display text-base font-semibold text-foreground">
             After downloading
           </h2>
           <p className="text-sm leading-relaxed text-muted-foreground">
-            Install and open ONYX, then choose a mode and connect an AI provider or a local model
-            inside the app. The app shows whether Ollama or LM Studio is installed and running, and
-            whether a model is ready.
+            Install and open ONYX Desktop. The 9-step First-Launch Setup Wizard helps you pick
+            Online, Offline or Auto mode, enter an API key in your OS vault, or check whether Ollama
+            or LM Studio is running. Installing ONYX does not bundle local models—download models
+            inside Ollama/LM Studio or via the curated downloader inside ONYX AI Models.
           </p>
           <SiteLink
             to="how-it-works"
@@ -983,7 +1015,7 @@ export function ScreenshotsPage() {
         mock-ups dressed up as the real thing. Real screenshots are added with the first release.
       </PageIntro>
       <section className={`${card} flex flex-col items-start gap-4 p-6 sm:p-8`}>
-        <div className="inline-flex items-center gap-2 rounded-full border border-border px-3 py-1 text-xs text-muted-foreground">
+        <div className="inline-flex items-center gap-2 rounded-md border border-border bg-background px-2.5 py-1 text-xs text-muted-foreground">
           <Clock className="size-3.5" />
           Screenshots not available yet
         </div>
@@ -1039,7 +1071,7 @@ export function AccountPage({ mode }: { mode: "login" | "signup" }) {
   return (
     <div className="onyx-rise mx-auto max-w-xl px-5 py-20 sm:px-6">
       <div className={`${card} space-y-6 p-6 sm:p-10`}>
-        <div className="inline-flex items-center gap-2 rounded-full border border-border px-3 py-1 text-xs text-muted-foreground">
+        <div className="inline-flex items-center gap-2 rounded-md border border-border bg-background px-2.5 py-1 text-xs text-muted-foreground">
           <Clock className="size-3.5" />
           Not open yet
         </div>

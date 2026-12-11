@@ -1,6 +1,9 @@
 import { useMemo, useState } from "react";
-import { CheckCircle2, Download, History, Play, Plus, Sparkles, Trash2 } from "lucide-react";
+import { CheckCircle2, Download, History, Play, Plus, Sparkles, Trash2, Wand2 } from "lucide-react";
 import type { CreatorCategory } from "../../../../shared/types";
+import { ConfirmDialog } from "../components/ui/ConfirmDialog";
+import { Button, EmptyState, InlineAlert, Input, Select } from "../components/ui/Primitives";
+import type { ToastItem } from "../components/ui/ToastContainer";
 import { getBridge, type DesktopAppState } from "../types";
 
 const CATEGORIES: Array<{ id: CreatorCategory; label: string }> = [
@@ -19,9 +22,11 @@ const CATEGORIES: Array<{ id: CreatorCategory; label: string }> = [
 export function CreatorStudioView({
   state,
   onRefreshState,
+  onNotify,
 }: {
   state: DesktopAppState;
   onRefreshState: (next: DesktopAppState) => void;
+  onNotify?: (tone: ToastItem["tone"], title: string, detail?: string) => void;
 }) {
   const activeProjects = state.projects.filter((p) => !p.deletedAt);
   const [selectedId, setSelectedId] = useState<string | null>(activeProjects[0]?.id ?? null);
@@ -31,6 +36,7 @@ export function CreatorStudioView({
   const [aiInstruction, setAiInstruction] = useState("");
   const [aiLoading, setAiLoading] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const project = activeProjects.find((p) => p.id === selectedId) ?? activeProjects[0] ?? null;
   const fileNames = useMemo(() => (project ? Object.keys(project.files) : []), [project]);
@@ -69,76 +75,83 @@ export function CreatorStudioView({
     setNewName("");
     setNewDesc("");
     setStatusMsg("Project scaffolded on disk.");
+    onNotify?.("success", "Project created", newName);
   };
 
   return (
-    <div className="flex h-full flex-col bg-[#060709]">
-      <div className="border-b border-[#262A33] bg-[#0F1014] px-6 py-4">
+    <div className="flex h-full min-h-0 flex-col bg-[#060709]">
+      <div className="border-b border-[#262A33] bg-[#0F1014] px-6 py-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <div className="font-mono text-xs tracking-widest text-[#38BDF8] uppercase">
+            <div className="font-mono text-[11px] tracking-[0.18em] text-[#38BDF8] uppercase">
               Creator Studio
             </div>
-            <h1 className="text-xl font-bold text-[#E2E8F0]">
-              Build, Preview, Check & Export Real Projects
+            <h1 className="font-display text-xl font-bold text-[#E4E7EC]">
+              Build, Preview, Check &amp; Export Real Projects
             </h1>
           </div>
           <form onSubmit={handleCreate} className="flex flex-wrap items-center gap-2">
-            <input
+            <Input
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               placeholder="New project name"
-              className="rounded-lg border border-[#262A33] bg-[#060709] px-3 py-1.5 text-xs text-[#E2E8F0]"
+              className="w-44"
             />
-            <select
+            <Select
               value={newCategory}
               onChange={(e) => setNewCategory(e.target.value as CreatorCategory)}
-              className="rounded-lg border border-[#262A33] bg-[#060709] px-2.5 py-1.5 text-xs text-[#E2E8F0]"
+              aria-label="Project category"
             >
               {CATEGORIES.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.label}
                 </option>
               ))}
-            </select>
-            <input
+            </Select>
+            <Input
               value={newDesc}
               onChange={(e) => setNewDesc(e.target.value)}
               placeholder="Goal / summary"
-              className="rounded-lg border border-[#262A33] bg-[#060709] px-3 py-1.5 text-xs text-[#E2E8F0]"
+              className="w-48"
             />
-            <button
-              type="submit"
-              className="inline-flex items-center gap-1 rounded-lg bg-[#38BDF8] px-3 py-1.5 text-xs font-semibold text-[#060709]"
-            >
+            <Button type="submit" variant="primary" size="md">
               <Plus className="size-3.5" /> New Project
-            </button>
+            </Button>
           </form>
         </div>
-        {statusMsg && <div className="mt-2 text-xs text-[#38BDF8]">{statusMsg}</div>}
+        {statusMsg && (
+          <InlineAlert tone="info" onDismiss={() => setStatusMsg(null)}>
+            {statusMsg}
+          </InlineAlert>
+        )}
       </div>
 
       {!project ? (
-        <div className="p-8 text-sm text-[#94A3B8]">
-          Create a project above to start coding, previewing, checking, and exporting ZIP bundles.
+        <div className="p-8">
+          <EmptyState
+            icon={<Wand2 className="size-5" />}
+            title="No Creator Studio project selected"
+            description="Create a website, web app, desktop app, game, or document above to inspect files, run checks, preview live output, and export ZIP bundles."
+          />
         </div>
       ) : (
-        <div className="grid min-h-0 flex-1 grid-cols-[240px_minmax(0,1fr)_minmax(0,1fr)]">
+        <div className="grid min-h-0 flex-1 grid-cols-[250px_minmax(0,1fr)_minmax(0,1fr)]">
           <div className="flex flex-col border-r border-[#262A33] bg-[#0F1014] p-3">
-            <select
+            <Select
               value={project.id}
               onChange={(e) => setSelectedId(e.target.value)}
-              className="mb-3 rounded-lg border border-[#262A33] bg-[#060709] px-2.5 py-1.5 text-xs text-[#E2E8F0]"
+              aria-label="Select active project"
+              className="mb-3 w-full"
             >
               {activeProjects.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name} ({p.category})
                 </option>
               ))}
-            </select>
+            </Select>
 
             <div className="mb-2 font-mono text-[10px] tracking-wider text-[#94A3B8] uppercase">
-              Files
+              Files ({fileNames.length})
             </div>
             <div className="flex-1 space-y-1 overflow-y-auto">
               {fileNames.map((f) => (
@@ -146,10 +159,10 @@ export function CreatorStudioView({
                   key={f}
                   type="button"
                   onClick={() => setSelectedFile(f)}
-                  className={`w-full truncate rounded px-2.5 py-1.5 text-left font-mono text-xs ${
+                  className={`w-full truncate rounded-md px-2.5 py-1.5 text-left font-mono text-xs transition-colors ${
                     activeFile === f
-                      ? "bg-[#171A20] text-[#38BDF8]"
-                      : "text-[#94A3B8] hover:text-[#E2E8F0]"
+                      ? "bg-[#171A20] text-[#38BDF8] ring-1 ring-[#38BDF8]/35"
+                      : "text-[#94A3B8] hover:bg-[#171A20]/50 hover:text-[#E2E8F0]"
                   }`}
                 >
                   {f}
@@ -157,9 +170,9 @@ export function CreatorStudioView({
               ))}
             </div>
 
-            <div className="mt-3 space-y-2 border-t border-[#262A33] pt-3 text-xs">
-              <button
-                type="button"
+            <div className="mt-3 space-y-2 border-t border-[#262A33] pt-3">
+              <Button
+                className="w-full"
                 onClick={async () => {
                   const res = (await getBridge().runProjectChecks(project.id)) as {
                     result: { passed: boolean; output: string };
@@ -167,32 +180,30 @@ export function CreatorStudioView({
                   };
                   onRefreshState(res.state);
                   setStatusMsg(res.result.output);
+                  onNotify?.(
+                    res.result.passed ? "success" : "warning",
+                    res.result.passed ? "Project checks passed" : "Check reported issues",
+                  );
                 }}
-                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#262A33] bg-[#171A20] px-3 py-1.5 text-[#E2E8F0]"
               >
                 <CheckCircle2 className="size-3.5 text-[#38BDF8]" /> Run Checks
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="primary"
+                className="w-full"
                 onClick={async () => {
                   const saved = (await getBridge().exportProjectZip(project.id)) as string | null;
-                  if (saved) setStatusMsg(`Exported ZIP to ${saved}`);
+                  if (saved) {
+                    setStatusMsg(`Exported ZIP to ${saved}`);
+                    onNotify?.("success", "ZIP exported", saved);
+                  }
                 }}
-                className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#38BDF8] px-3 py-1.5 font-semibold text-[#060709]"
               >
                 <Download className="size-3.5" /> Export ZIP
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  const next = (await getBridge().deleteProject(project.id)) as DesktopAppState;
-                  onRefreshState(next);
-                  setSelectedId(null);
-                }}
-                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-1.5 text-red-300"
-              >
+              </Button>
+              <Button variant="danger" className="w-full" onClick={() => setConfirmDelete(true)}>
                 <Trash2 className="size-3.5" /> Move to Recovery
-              </button>
+              </Button>
             </div>
           </div>
 
@@ -200,8 +211,9 @@ export function CreatorStudioView({
             <div className="flex items-center justify-between border-b border-[#262A33] bg-[#0F1014] px-4 py-2 text-xs">
               <span className="font-mono text-[#E2E8F0]">{activeFile || "No file selected"}</span>
               {project.history.length > 0 && (
-                <button
-                  type="button"
+                <Button
+                  size="sm"
+                  variant="ghost"
                   onClick={async () => {
                     const prev = project.history[1] ?? project.history[0];
                     if (!prev) return;
@@ -211,11 +223,11 @@ export function CreatorStudioView({
                     )) as DesktopAppState;
                     onRefreshState(next);
                     setStatusMsg(`Restored snapshot: ${prev.note}`);
+                    onNotify?.("info", "Snapshot restored", prev.note);
                   }}
-                  className="inline-flex items-center gap-1 text-[#94A3B8] hover:text-[#38BDF8]"
                 >
                   <History className="size-3.5" /> Revert Snapshot
-                </button>
+                </Button>
               )}
             </div>
             <textarea
@@ -246,6 +258,7 @@ export function CreatorStudioView({
                   onRefreshState(next);
                   setAiInstruction("");
                   setStatusMsg("AI updated project files and created a snapshot.");
+                  onNotify?.("success", "AI updated project files");
                 } catch (err) {
                   setStatusMsg(err instanceof Error ? err.message : "AI update failed.");
                 } finally {
@@ -254,28 +267,27 @@ export function CreatorStudioView({
               }}
               className="flex gap-2 border-t border-[#262A33] bg-[#0F1014] p-3"
             >
-              <input
+              <Input
                 value={aiInstruction}
                 onChange={(e) => setAiInstruction(e.target.value)}
                 placeholder="Ask ONYX AI to build or modify this project..."
-                className="flex-1 rounded-lg border border-[#262A33] bg-[#060709] px-3 py-1.5 text-xs text-[#E2E8F0]"
+                className="flex-1"
               />
-              <button
-                type="submit"
-                disabled={aiLoading}
-                className="inline-flex items-center gap-1 rounded-lg bg-[#38BDF8] px-3 py-1.5 text-xs font-semibold text-[#060709] disabled:opacity-50"
-              >
-                <Sparkles className="size-3.5" /> {aiLoading ? "Building..." : "AI Build"}
-              </button>
+              <Button type="submit" variant="primary" loading={aiLoading}>
+                {!aiLoading && <Sparkles className="size-3.5" />}
+                {aiLoading ? "Building..." : "AI Build"}
+              </Button>
             </form>
           </div>
 
           <div className="flex min-w-0 flex-col bg-[#060709]">
-            <div className="flex items-center justify-between border-b border-[#262A33] bg-[#0F1014] px-4 py-2 text-xs">
-              <span className="flex items-center gap-1.5 font-medium text-[#E2E8F0]">
+            <div className="flex items-center justify-between gap-2 border-b border-[#262A33] bg-[#0F1014] px-4 py-2 text-xs">
+              <span className="flex items-center gap-1.5 font-medium text-[#E2E8F0] whitespace-nowrap">
                 <Play className="size-3.5 text-[#38BDF8]" /> Live Sandboxed Preview
               </span>
-              <span className="font-mono text-[10px] text-[#94A3B8]">{project.rootPath}</span>
+              <span className="truncate font-mono text-[10px] text-[#94A3B8]">
+                {project.rootPath}
+              </span>
             </div>
             {previewDoc ? (
               <iframe
@@ -293,6 +305,31 @@ export function CreatorStudioView({
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={confirmDelete && project !== null}
+        title="Move project to Recovery Centre?"
+        description={
+          project
+            ? `"${project.name}" will move to Settings → Backup & Recovery where you can restore it anytime.`
+            : ""
+        }
+        confirmLabel="Move to Recovery"
+        tone="warning"
+        onCancel={() => setConfirmDelete(false)}
+        onConfirm={() => {
+          if (!project) return;
+          const id = project.id;
+          setConfirmDelete(false);
+          void getBridge()
+            .deleteProject(id)
+            .then((next) => {
+              onRefreshState(next as DesktopAppState);
+              setSelectedId(null);
+              onNotify?.("info", "Moved project to Recovery Centre");
+            });
+        }}
+      />
     </div>
   );
 }

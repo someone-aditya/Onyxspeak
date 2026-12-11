@@ -1,6 +1,32 @@
 import { useState } from "react";
-import { Check, Pause, Play, Plus, RefreshCw, ShieldAlert, X } from "lucide-react";
-import type { AgentType } from "../../../../shared/types";
+import {
+  AlertCircle,
+  Check,
+  CheckCircle2,
+  Clock,
+  Pause,
+  Play,
+  Plus,
+  RefreshCw,
+  Rocket,
+  ShieldAlert,
+  X,
+} from "lucide-react";
+import type { AgentType, TaskStatus } from "../../../../shared/types";
+import { ConfirmDialog } from "../components/ui/ConfirmDialog";
+import {
+  Button,
+  Card,
+  EmptyState,
+  InlineAlert,
+  Input,
+  PageHeader,
+  ProgressBar,
+  Select,
+  StatusTag,
+  type StatusTone,
+} from "../components/ui/Primitives";
+import type { ToastItem } from "../components/ui/ToastContainer";
 import { getBridge, type DesktopAppState } from "../types";
 
 const AGENTS: Array<{ id: AgentType; label: string }> = [
@@ -13,17 +39,53 @@ const AGENTS: Array<{ id: AgentType; label: string }> = [
   { id: "deployment", label: "Deployment Agent" },
 ];
 
+function taskTone(status: TaskStatus): StatusTone {
+  switch (status) {
+    case "completed":
+      return "success";
+    case "running":
+      return "cyan";
+    case "failed":
+      return "error";
+    case "paused":
+      return "warning";
+    case "cancelled":
+    case "queued":
+    default:
+      return "neutral";
+  }
+}
+
+function TaskStatusIcon({ status }: { status: TaskStatus }) {
+  switch (status) {
+    case "completed":
+      return <CheckCircle2 className="size-3" />;
+    case "failed":
+      return <AlertCircle className="size-3" />;
+    case "paused":
+      return <Pause className="size-3" />;
+    case "running":
+      return <Play className="size-3" />;
+    default:
+      return <Clock className="size-3" />;
+  }
+}
+
 export function MissionControlView({
   state,
   onRefreshState,
+  onNotify,
 }: {
   state: DesktopAppState;
   onRefreshState: (next: DesktopAppState) => void;
+  onNotify?: (tone: ToastItem["tone"], title: string, detail?: string) => void;
 }) {
   const [title, setTitle] = useState("");
   const [prompt, setPrompt] = useState("");
   const [agent, setAgent] = useState<AgentType>("planning");
   const [requiresApproval, setRequiresApproval] = useState(false);
+  const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
+  const [confirmEmergencyStop, setConfirmEmergencyStop] = useState(false);
 
   const create = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -37,33 +99,29 @@ export function MissionControlView({
     onRefreshState(next);
     setTitle("");
     setPrompt("");
+    onNotify?.("success", "Task queued in Mission Control", title || agent);
   };
 
   return (
     <div className="mx-auto max-w-7xl space-y-6 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <div className="font-mono text-xs tracking-widest text-[#38BDF8] uppercase">
-            Orchestration
-          </div>
-          <h1 className="mt-1 text-2xl font-bold text-[#E2E8F0]">Mission Control</h1>
-        </div>
-        <button
-          type="button"
-          onClick={async () => {
-            const next = (await getBridge().emergencyStop()) as DesktopAppState;
-            onRefreshState(next);
-          }}
-          className="inline-flex items-center gap-2 rounded-lg border border-red-500/40 bg-red-500/15 px-4 py-2 text-xs font-semibold text-red-300"
-        >
-          <ShieldAlert className="size-4" />
-          Emergency Stop All
-        </button>
-      </div>
+      <PageHeader
+        eyebrow="Orchestration"
+        title="Mission Control"
+        description="Assign background tasks to specialized ONYX agents with pause, retry, cancel, and explicit permission approval gates."
+        actions={
+          <Button variant="danger" onClick={() => setConfirmEmergencyStop(true)}>
+            <ShieldAlert className="size-4" />
+            Emergency Stop All
+          </Button>
+        }
+      />
 
       {state.approvals.length > 0 && (
-        <section className="space-y-3 rounded-xl border border-[#38BDF8]/40 bg-[#0F1014] p-5">
-          <h2 className="text-sm font-semibold text-[#38BDF8]">Pending Permission Approvals</h2>
+        <Card variant="highlight" className="space-y-3 p-5">
+          <div className="flex items-center gap-2 font-display text-sm font-semibold text-[#38BDF8]">
+            <ShieldAlert className="size-4" />
+            Pending Permission Approvals ({state.approvals.length})
+          </div>
           <div className="space-y-2">
             {state.approvals.map((a) => (
               <div
@@ -75,110 +133,111 @@ export function MissionControlView({
                   <div className="text-[#94A3B8]">{a.target}</div>
                 </div>
                 <div className="flex gap-2">
-                  <button
-                    type="button"
+                  <Button
+                    size="sm"
+                    variant="primary"
                     onClick={async () => {
                       const next = (await getBridge().approveTask(a.id)) as DesktopAppState;
                       onRefreshState(next);
+                      onNotify?.("success", "Task approved");
                     }}
-                    className="inline-flex items-center gap-1 rounded-md bg-[#38BDF8] px-3 py-1.5 font-semibold text-[#060709]"
                   >
-                    <Check className="size-3.5" /> Approve & Run
-                  </button>
-                  <button
-                    type="button"
+                    <Check className="size-3.5" /> Approve &amp; Run
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
                     onClick={async () => {
                       const next = (await getBridge().rejectApproval(a.id)) as DesktopAppState;
                       onRefreshState(next);
+                      onNotify?.("info", "Task approval denied");
                     }}
-                    className="inline-flex items-center gap-1 rounded-md border border-[#262A33] bg-[#171A20] px-3 py-1.5 text-[#E2E8F0]"
                   >
                     <X className="size-3.5" /> Deny
-                  </button>
+                  </Button>
                 </div>
               </div>
             ))}
           </div>
-        </section>
+        </Card>
       )}
 
-      <form
-        onSubmit={create}
-        className="grid gap-3 rounded-xl border border-[#262A33] bg-[#0F1014] p-5 md:grid-cols-4"
-      >
-        <input
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="Task title"
-          className="rounded-lg border border-[#262A33] bg-[#060709] px-3 py-2 text-sm text-[#E2E8F0]"
-        />
-        <select
-          value={agent}
-          onChange={(e) => setAgent(e.target.value as AgentType)}
-          className="rounded-lg border border-[#262A33] bg-[#060709] px-3 py-2 text-sm text-[#E2E8F0]"
-        >
-          {AGENTS.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.label}
-            </option>
-          ))}
-        </select>
-        <input
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
-          placeholder="Instruction for agent..."
-          className="rounded-lg border border-[#262A33] bg-[#060709] px-3 py-2 text-sm text-[#E2E8F0] md:col-span-2"
-        />
-        <label className="flex items-center gap-2 text-xs text-[#94A3B8] md:col-span-3">
-          <input
-            type="checkbox"
-            checked={requiresApproval}
-            onChange={(e) => setRequiresApproval(e.target.checked)}
+      <Card className="p-5">
+        <form onSubmit={create} className="grid gap-3 md:grid-cols-4">
+          <Input
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="Task title"
           />
-          Require explicit approval before executing
-        </label>
-        <button
-          type="submit"
-          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#38BDF8] px-4 py-2 text-sm font-semibold text-[#060709]"
-        >
-          <Plus className="size-4" /> Queue Task
-        </button>
-      </form>
+          <Select
+            value={agent}
+            onChange={(e) => setAgent(e.target.value as AgentType)}
+            aria-label="Agent type"
+          >
+            {AGENTS.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.label}
+              </option>
+            ))}
+          </Select>
+          <Input
+            value={prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+            placeholder="Instruction for agent..."
+            className="md:col-span-2"
+          />
+          <label className="flex items-center gap-2 text-xs text-[#94A3B8] md:col-span-3 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={requiresApproval}
+              onChange={(e) => setRequiresApproval(e.target.checked)}
+              className="accent-[#38BDF8]"
+            />
+            Require explicit approval before executing
+          </label>
+          <Button type="submit" variant="primary" size="md">
+            <Plus className="size-4" /> Queue Task
+          </Button>
+        </form>
+      </Card>
 
       <div className="space-y-3">
         {state.tasks.length === 0 ? (
-          <div className="rounded-xl border border-[#262A33] bg-[#0F1014] p-6 text-sm text-[#94A3B8]">
-            No tasks queued yet.
-          </div>
+          <EmptyState
+            icon={<Rocket className="size-5" />}
+            title="No tasks queued yet"
+            description="Create an instruction above to launch an agent workflow with live logs and progress."
+          />
         ) : (
           state.tasks.map((t) => (
-            <article
-              key={t.id}
-              className="space-y-3 rounded-xl border border-[#262A33] bg-[#0F1014] p-5"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-semibold text-[#E2E8F0]">{t.title}</span>
-                    <span className="rounded border border-[#262A33] bg-[#171A20] px-2 py-0.5 font-mono text-[10px] text-[#38BDF8] uppercase">
-                      {t.agent}
+            <Card key={t.id} className="space-y-3 p-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-display text-sm font-semibold text-[#E4E7EC]">
+                      {t.title}
                     </span>
-                    <span className="rounded border border-[#262A33] px-2 py-0.5 font-mono text-[10px] uppercase text-[#94A3B8]">
-                      {t.status} · {t.progress}%
-                    </span>
+                    <StatusTag tone="cyan">{t.agent}</StatusTag>
+                    <StatusTag
+                      tone={taskTone(t.status)}
+                      icon={<TaskStatusIcon status={t.status} />}
+                    >
+                      <span className="tabular-nums">
+                        {t.status} · {t.progress}%
+                      </span>
+                    </StatusTag>
                   </div>
-                  <p className="mt-1 text-xs text-[#94A3B8]">{t.prompt}</p>
+                  <p className="text-xs text-[#94A3B8]">{t.prompt}</p>
                 </div>
-                <div className="flex gap-2 text-xs">
+                <div className="flex flex-wrap gap-2">
                   {(t.status === "paused" || t.status === "failed" || t.status === "queued") &&
                     t.approved && (
-                      <button
-                        type="button"
+                      <Button
+                        size="sm"
                         onClick={async () => {
                           const next = (await getBridge().runTask(t.id)) as DesktopAppState;
                           onRefreshState(next);
                         }}
-                        className="inline-flex items-center gap-1 rounded border border-[#262A33] bg-[#171A20] px-2.5 py-1 text-[#E2E8F0]"
                       >
                         {t.status === "failed" ? (
                           <RefreshCw className="size-3" />
@@ -186,46 +245,43 @@ export function MissionControlView({
                           <Play className="size-3" />
                         )}
                         {t.status === "failed" ? "Retry" : "Run"}
-                      </button>
+                      </Button>
                     )}
                   {(t.status === "running" || t.status === "queued") && (
-                    <button
-                      type="button"
+                    <Button
+                      size="sm"
                       onClick={async () => {
                         const next = (await getBridge().pauseTask(t.id)) as DesktopAppState;
                         onRefreshState(next);
                       }}
-                      className="inline-flex items-center gap-1 rounded border border-[#262A33] bg-[#171A20] px-2.5 py-1 text-[#E2E8F0]"
                     >
                       <Pause className="size-3" /> Pause
-                    </button>
+                    </Button>
                   )}
                   {t.status !== "completed" && t.status !== "cancelled" && (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const next = (await getBridge().cancelTask(t.id)) as DesktopAppState;
-                        onRefreshState(next);
-                      }}
-                      className="inline-flex items-center gap-1 rounded border border-red-500/40 bg-red-500/10 px-2.5 py-1 text-red-300"
-                    >
+                    <Button size="sm" variant="danger" onClick={() => setConfirmCancelId(t.id)}>
                       <X className="size-3" /> Cancel
-                    </button>
+                    </Button>
                   )}
                 </div>
               </div>
+
+              <ProgressBar
+                value={t.progress}
+                label={`${t.title} progress`}
+                tone={t.status === "completed" ? "success" : "cyan"}
+              />
+
               {t.output && (
-                <pre className="max-h-48 overflow-auto rounded-lg border border-[#262A33] bg-[#060709] p-3 text-xs whitespace-pre-wrap text-[#E2E8F0]">
+                <pre className="max-h-48 overflow-auto rounded-lg border border-[#262A33] bg-[#060709] p-3 font-mono text-xs whitespace-pre-wrap text-[#E2E8F0]">
                   {t.output}
                 </pre>
               )}
-              {t.error && (
-                <div className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-xs text-red-300">
-                  {t.error}
-                </div>
-              )}
+              {t.error && <InlineAlert tone="error">{t.error}</InlineAlert>}
               <details className="text-xs text-[#94A3B8]">
-                <summary className="cursor-pointer">Task Logs ({t.logs.length})</summary>
+                <summary className="cursor-pointer select-none hover:text-[#E2E8F0]">
+                  Task Logs (<span className="tabular-nums">{t.logs.length}</span>)
+                </summary>
                 <ul className="mt-2 space-y-1 font-mono text-[11px]">
                   {t.logs.map((l) => (
                     <li key={l.id}>
@@ -234,10 +290,48 @@ export function MissionControlView({
                   ))}
                 </ul>
               </details>
-            </article>
+            </Card>
           ))
         )}
       </div>
+
+      <ConfirmDialog
+        open={confirmCancelId !== null}
+        title="Cancel active task?"
+        description="Cancelling stops remaining task steps and records the cancellation in the task log."
+        confirmLabel="Cancel Task"
+        tone="danger"
+        onCancel={() => setConfirmCancelId(null)}
+        onConfirm={() => {
+          if (!confirmCancelId) return;
+          const id = confirmCancelId;
+          setConfirmCancelId(null);
+          void getBridge()
+            .cancelTask(id)
+            .then((next) => {
+              onRefreshState(next as DesktopAppState);
+              onNotify?.("warning", "Task cancelled");
+            });
+        }}
+      />
+
+      <ConfirmDialog
+        open={confirmEmergencyStop}
+        title="Trigger Emergency Stop?"
+        description="This immediately aborts active AI generations, stops spoken output, and pauses running agent tasks."
+        confirmLabel="Emergency Stop All"
+        tone="danger"
+        onCancel={() => setConfirmEmergencyStop(false)}
+        onConfirm={() => {
+          setConfirmEmergencyStop(false);
+          void getBridge()
+            .emergencyStop()
+            .then((next) => {
+              onRefreshState(next as DesktopAppState);
+              onNotify?.("warning", "Emergency stop executed");
+            });
+        }}
+      />
     </div>
   );
 }

@@ -30,19 +30,26 @@ export function FacePreview() {
       setAmplitude(0);
       return;
     }
-    const timer = window.setInterval(() => setAmplitude(0.3 + Math.random() * 0.55), 140);
+    let phase = 0;
+    const timer = window.setInterval(() => {
+      phase += 0.45;
+      setAmplitude(0.35 + Math.abs(Math.sin(phase)) * 0.45);
+    }, 120);
     return () => window.clearInterval(timer);
   }, [state]);
 
   return (
     <div className="flex h-full min-h-[420px] flex-col overflow-hidden rounded-xl border border-border bg-card">
-      <div className="flex items-center gap-1.5 border-b border-border px-4 py-2.5">
-        <span className="size-2.5 rounded-full bg-border" />
-        <span className="size-2.5 rounded-full bg-border" />
-        <span className="size-2.5 rounded-full bg-border" />
-        <span className="ml-3 font-mono text-[11px] tracking-widest text-muted-foreground">
-          ONYX
-        </span>
+      <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2.5">
+        <div className="flex items-center gap-1.5">
+          <span className="size-2.5 rounded-full bg-border" />
+          <span className="size-2.5 rounded-full bg-border" />
+          <span className="size-2.5 rounded-full bg-border" />
+          <span className="ml-3 font-mono text-[11px] tracking-widest text-muted-foreground">
+            ONYX · VISUAL PRODUCT PREVIEW
+          </span>
+        </div>
+        <span className="text-[11px] text-muted-foreground">Shader only · No AI in browser</span>
       </div>
       <div className="relative min-h-[340px] flex-1">
         {mounted ? (
@@ -59,7 +66,7 @@ export function FacePreview() {
         )}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-background px-4 py-3">
-        <span className="text-xs text-muted-foreground">Face preview</span>
+        <span className="text-xs text-muted-foreground">Visual preview states</span>
         <div className="flex flex-wrap gap-1.5">
           {STATES.map((s) => (
             <button

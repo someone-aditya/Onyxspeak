@@ -8,9 +8,13 @@
   --onyx-gunmetal: #262a33;
   --onyx-silver: #e2e8f0;
   --onyx-silver-2: #e4e7ec;
+  --onyx-muted: #94a3b8;
   --onyx-cyan: #38bdf8;
   --onyx-violet: #a78bfa;
   --onyx-private: #0b0714;
+  --font-display: "Outfit", "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
 * {
@@ -24,11 +28,31 @@ body,
   margin: 0;
   background: var(--onyx-obsidian);
   color: var(--onyx-silver);
-  font-family:
-    "Plus Jakarta Sans",
-    system-ui,
-    -apple-system,
-    sans-serif;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+.font-display {
+  font-family: var(--font-display);
+}
+
+code,
+pre,
+.font-mono {
+  font-family: var(--font-mono);
+}
+
+::selection {
+  background-color: rgba(56, 189, 248, 0.24);
+  color: #f8fafc;
+}
+
+:focus-visible {
+  outline: 2px solid var(--onyx-cyan);
+  outline-offset: 2px;
 }
 
 ::-webkit-scrollbar {
@@ -36,12 +60,38 @@ body,
   height: 7px;
 }
 ::-webkit-scrollbar-track {
-  background: #060709;
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
   background: #262a33;
-  border-radius: 4px;
+  border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
   background: #38bdf8;
+}
+
+@keyframes onyxShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.onyx-skeleton {
+  background: linear-gradient(90deg, #171a20 25%, #262a33 50%, #171a20 75%);
+  background-size: 200% 100%;
+  animation: onyxShimmer 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

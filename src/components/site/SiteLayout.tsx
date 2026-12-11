@@ -9,20 +9,54 @@ const FOOTER: Array<{ title: string; pages: PageId[] }> = [
   { title: "Project", pages: ["about", "login", "signup", "privacy", "terms"] },
 ];
 
+function OnyxSiteLogo() {
+  return (
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className="shrink-0"
+    >
+      <polygon
+        points="12,2 20.66,7 20.66,17 12,22 3.34,17 3.34,7"
+        stroke="currentColor"
+        strokeOpacity="0.88"
+        strokeWidth="1.5"
+      />
+      <polygon
+        points="12,6.2 17.02,9.1 17.02,14.9 12,17.8 6.98,14.9 6.98,9.1"
+        stroke="var(--cyan)"
+        strokeWidth="1.4"
+      />
+      <circle cx="12" cy="12" r="2" fill="var(--cyan)" />
+    </svg>
+  );
+}
+
 export function SiteLayout({ active, children }: { active: PageId | null; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-xs focus:font-semibold focus:text-primary-foreground"
+      >
+        Skip to content
+      </a>
+
       <header className="sticky top-0 z-30 border-b border-border bg-background/90 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-6 px-5 sm:px-6">
           <SiteLink
             to="home"
             onClick={close}
-            className="shrink-0 font-display text-lg font-bold tracking-[0.2em] text-foreground"
+            className="inline-flex shrink-0 items-center gap-2.5 font-display text-lg font-bold tracking-[0.2em] text-foreground"
           >
-            {BRAND.name}
+            <OnyxSiteLogo />
+            <span>{BRAND.name}</span>
           </SiteLink>
 
           <nav
@@ -93,12 +127,17 @@ export function SiteLayout({ active, children }: { active: PageId | null; childr
         )}
       </header>
 
-      <main className="flex-1">{children}</main>
+      <main id="main-content" className="flex-1">
+        {children}
+      </main>
 
       <footer className="border-t border-border bg-background">
         <div className="mx-auto grid max-w-7xl gap-10 px-5 py-14 sm:px-6 md:grid-cols-[1.4fr_repeat(3,1fr)]">
           <div className="space-y-3">
-            <div className="font-display text-sm font-bold tracking-[0.2em]">{BRAND.name}</div>
+            <div className="inline-flex items-center gap-2 font-display text-sm font-bold tracking-[0.2em]">
+              <OnyxSiteLogo />
+              <span>{BRAND.name}</span>
+            </div>
             <p className="max-w-xs text-sm text-muted-foreground">{BRAND.tagline}</p>
             <p className="text-xs text-muted-foreground">Created by {BRAND.creator}.</p>
             <a

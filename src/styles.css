@@ -143,6 +143,17 @@
   ::selection {
     background-color: color-mix(in oklab, var(--cyan) 25%, transparent);
   }
+
+  :focus-visible {
+    outline: 2px solid var(--cyan);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
 }
 
 @utility onyx-glow {

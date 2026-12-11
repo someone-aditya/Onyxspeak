@@ -13,8 +13,11 @@ dist-pages
 dist-ssr
 desktop/node_modules
 desktop/dist
+desktop/dist-electron
 desktop/out
 desktop/release
+release-assets
+*.tsbuildinfo
 .output
 .vinxi
 .tanstack/**

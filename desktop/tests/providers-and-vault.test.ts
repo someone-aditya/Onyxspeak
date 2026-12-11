@@ -149,4 +149,109 @@ describe("SecretVault & AI Providers", () => {
     expect(result.route.providerId).toBe("ollama");
     expect(result.fullText).toBe("Local Ollama OK");
   });
+
+  it("starts with onboardingCompleted = false and persists completion across restart", () => {
+    const dir = makeTempDir();
+    const firstRun = new OnyxBackend(dir, mockCryptoAvailable);
+    expect(firstRun.getState().settings.onboardingCompleted).toBe(false);
+
+    firstRun.updateSettings({ onboardingCompleted: true, operatingMode: "offline" });
+
+    const secondRun = new OnyxBackend(dir, mockCryptoAvailable);
+    expect(secondRun.getState().settings.onboardingCompleted).toBe(true);
+    expect(secondRun.getState().settings.operatingMode).toBe("offline");
+  });
+
+  it("validates disk/catalog/loopback, streams progress, and handles cancellation for Ollama pulls", async () => {
+    const dir = makeTempDir();
+    const backend = new OnyxBackend(dir, mockCryptoAvailable);
+
+    const catalog = backend.providers.getOllamaCatalog();
+    expect(catalog.length).toBeGreaterThanOrEqual(4);
+    expect(catalog.some((m) => m.id === "llama3.2:3b")).toBe(true);
+
+    // Reject unknown model IDs outside the curated catalog
+    await expect(
+      backend.providers.pullLocalOllamaModel("untrusted/unknown-model", () => {}),
+    ).rejects.toThrow("not in the curated official Ollama library catalog");
+
+    // Reject non-loopback Ollama endpoint
+    backend.updateProviderConfig("ollama", { endpoint: "https://remote.example.com" });
+    await expect(backend.providers.pullLocalOllamaModel("llama3.2:1b", () => {})).rejects.toThrow(
+      "local loopback URL",
+    );
+
+    // Restore localhost endpoint and verify insufficient disk check
+    backend.updateProviderConfig("ollama", { endpoint: "http://127.0.0.1:11434" });
+    vi.spyOn(fs, "statfsSync").mockReturnValue({
+      bavail: 100,
+      bsize: 4096,
+      blocks: 1000,
+    } as unknown as fs.StatsFs);
+
+    await expect(backend.providers.pullLocalOllamaModel("llama3.2:1b", () => {})).rejects.toThrow(
+      "Insufficient free disk space",
+    );
+
+    // Restore healthy disk space and verify NDJSON progress streaming
+    vi.spyOn(fs, "statfsSync").mockReturnValue({
+      bavail: 50_000_000,
+      bsize: 4096,
+      blocks: 100_000_000,
+    } as unknown as fs.StatsFs);
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/api/pull")) {
+        const ndjson =
+          [
+            '{"status":"pulling manifest","completed":0,"total":1000}',
+            '{"status":"downloading","completed":500,"total":1000}',
+            '{"status":"verifying sha256 digest","completed":1000,"total":1000}',
+            '{"status":"success","completed":1000,"total":1000}',
+          ].join("\n") + "\n";
+        return new Response(ndjson, { status: 200 });
+      }
+      if (url.includes("/api/version")) {
+        return new Response(JSON.stringify({ version: "0.6.0" }), { status: 200 });
+      }
+      if (url.includes("/api/tags")) {
+        return new Response(
+          JSON.stringify({ models: [{ name: "llama3.2:1b", size: 1_300_000_000 }] }),
+          {
+            status: 200,
+          },
+        );
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
+    });
+
+    const events: number[] = [];
+    await backend.providers.pullLocalOllamaModel("llama3.2:1b", (p) => events.push(p.percent));
+    expect(events).toContain(0);
+    expect(events).toContain(50);
+    expect(events).toContain(100);
+    expect(backend.providers.cancelOllamaPull("llama3.2:1b")).toBe(false);
+  });
+
+  it("probes LM Studio local server on localhost and detects loaded models", async () => {
+    const dir = makeTempDir();
+    const backend = new OnyxBackend(dir, mockCryptoAvailable);
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("1234/v1/models")) {
+        return new Response(JSON.stringify({ data: [{ id: "qwen2.5-7b-instruct" }] }), {
+          status: 200,
+        });
+      }
+      throw new Error("Connection refused");
+    });
+
+    const runtimes = await backend.providers.probeLocalRuntimes();
+    expect(runtimes.lmstudio.connected).toBe(true);
+    expect(runtimes.lmstudio.modelReady).toBe(true);
+    expect(runtimes.lmstudio.models[0]?.id).toBe("qwen2.5-7b-instruct");
+    expect(runtimes.ollama.connected).toBe(false);
+  });
 });

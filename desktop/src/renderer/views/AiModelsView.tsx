@@ -3,7 +3,9 @@ import {
   AlertTriangle,
   CheckCircle2,
   Cpu,
+  Download,
   ExternalLink,
+  HardDrive,
   KeyRound,
   RefreshCw,
   Search,
@@ -11,19 +13,38 @@ import {
   Trash2,
   Wifi,
   WifiOff,
+  X,
+  XCircle,
 } from "lucide-react";
 import type {
   CapabilityKey,
   LocalRuntimeDiagnostic,
   ModelInfo,
+  OllamaCatalogEntry,
+  OllamaPullProgress,
   OperatingMode,
   ProviderId,
 } from "../../../../shared/types";
+import { ConfirmDialog } from "../components/ui/ConfirmDialog";
+import {
+  Button,
+  Card,
+  EmptyState,
+  InlineAlert,
+  Input,
+  PageHeader,
+  ProgressBar,
+  Select,
+  StatusTag,
+} from "../components/ui/Primitives";
 import type { DesktopAppState } from "../types";
 
 interface AiModelsViewProps {
   state: DesktopAppState;
   localRuntimes: { ollama: LocalRuntimeDiagnostic; lmstudio: LocalRuntimeDiagnostic } | null;
+  ollamaCatalog: OllamaCatalogEntry[];
+  diskSpace: { freeBytes: number | null; totalBytes: number | null } | null;
+  pullProgress: OllamaPullProgress | null;
   onUpdateMode: (mode: OperatingMode, autoAllowLocalFallback?: boolean) => Promise<void>;
   onUpdateProvider: (
     providerId: ProviderId,
@@ -39,6 +60,8 @@ interface AiModelsViewProps {
   ) => Promise<{ ok: boolean; message: string; latencyMs: number }>;
   onRefreshModels: (providerId: ProviderId) => Promise<void>;
   onProbeLocalRuntimes: () => Promise<void>;
+  onPullOllamaModel: (modelId: string) => Promise<void>;
+  onCancelOllamaPull: (modelId: string) => Promise<void>;
   onSetDefaultModel: (providerId: ProviderId, modelId: string) => Promise<void>;
   onToggleFavoriteModel: (providerId: ProviderId, modelId: string) => Promise<void>;
   onOpenExternalUrl: (url: string) => Promise<void>;
@@ -46,9 +69,17 @@ interface AiModelsViewProps {
 
 const CAPABILITIES: CapabilityKey[] = ["text", "vision", "audio", "streaming", "tools"];
 
+function formatGb(bytes: number | null | undefined): string {
+  if (bytes === null || bytes === undefined) return "Unavailable";
+  return `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GB`;
+}
+
 export function AiModelsView({
   state,
   localRuntimes,
+  ollamaCatalog,
+  diskSpace,
+  pullProgress,
   onUpdateMode,
   onUpdateProvider,
   onSaveApiKey,
@@ -56,6 +87,8 @@ export function AiModelsView({
   onTestProvider,
   onRefreshModels,
   onProbeLocalRuntimes,
+  onPullOllamaModel,
+  onCancelOllamaPull,
   onSetDefaultModel,
   onToggleFavoriteModel,
   onOpenExternalUrl,
@@ -64,12 +97,20 @@ export function AiModelsView({
   const [endpointDrafts, setEndpointDrafts] = useState<Partial<Record<ProviderId, string>>>({});
   const [testingId, setTestingId] = useState<ProviderId | null>(null);
   const [probing, setProbing] = useState(false);
+  const [confirmPullEntry, setConfirmPullEntry] = useState<OllamaCatalogEntry | null>(null);
+  const [confirmDeleteKeyId, setConfirmDeleteKeyId] = useState<ProviderId | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [capFilter, setCapFilter] = useState<CapabilityKey | "all">("all");
   const [providerFilter, setProviderFilter] = useState<ProviderId | "all">("all");
 
   const providers = Object.values(state.providers);
+  const installedOllamaIds = new Set((state.cachedModels.ollama ?? []).map((m) => m.id));
+  const isPulling =
+    pullProgress !== null &&
+    (pullProgress.status === "starting" ||
+      pullProgress.status === "downloading" ||
+      pullProgress.status === "verifying");
 
   const allModels = useMemo(() => {
     const merged: ModelInfo[] = [];
@@ -127,20 +168,32 @@ export function AiModelsView({
     }
   };
 
+  const handleConfirmPull = async () => {
+    if (!confirmPullEntry) return;
+    const entry = confirmPullEntry;
+    setConfirmPullEntry(null);
+    setFeedback(null);
+    try {
+      await onPullOllamaModel(entry.id);
+      setFeedback(`${entry.id} is ready in Ollama.`);
+    } catch (err) {
+      setFeedback(err instanceof Error ? err.message : "Failed to download model.");
+    }
+  };
+
   return (
     <div className="mx-auto max-w-7xl space-y-6 p-6">
-      <div>
-        <h1 className="text-2xl font-bold text-[#E2E8F0]">AI Providers, Models & Operating Mode</h1>
-        <p className="mt-1 text-sm text-[#94A3B8]">
-          Configure Online, Offline, and Auto routing, encrypted provider keys, and local runtimes.
-        </p>
-      </div>
+      <PageHeader
+        eyebrow="Inference & Routing"
+        title="AI Providers, Models & Operating Mode"
+        description="Configure Online, Offline, and Auto routing, OS-encrypted provider keys, local runtimes, and curated Ollama model downloads."
+      />
 
       {/* Operating Mode Control */}
-      <section className="rounded-xl border border-[#262A33] bg-[#0F1014] p-5 space-y-4">
+      <Card className="p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="text-sm font-semibold text-[#E2E8F0]">Operating Mode</h2>
+            <h2 className="font-display text-sm font-semibold text-[#E4E7EC]">Operating Mode</h2>
             <p className="text-xs text-[#94A3B8]">
               Offline Mode blocks all cloud endpoints and restricts requests to loopback local
               runtimes only.
@@ -162,6 +215,8 @@ export function AiModelsView({
               >
                 {mode === "offline" ? (
                   <WifiOff className="size-3.5" />
+                ) : mode === "auto" ? (
+                  <Cpu className="size-3.5" />
                 ) : (
                   <Wifi className="size-3.5" />
                 )}
@@ -171,8 +226,11 @@ export function AiModelsView({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#262A33] bg-[#060709] px-4 py-3 text-xs">
-          <div>
+        <Card
+          variant="inset"
+          className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs"
+        >
+          <div className="max-w-2xl">
             <div className="font-medium text-[#E2E8F0]">Auto Mode Opt-In Local Fallback</div>
             <div className="text-[#94A3B8]">
               Disabled by default. When enabled, Auto Mode falls back to connected Ollama or LM
@@ -180,7 +238,7 @@ export function AiModelsView({
               models.
             </div>
           </div>
-          <label className="flex items-center gap-2 text-[#E2E8F0]">
+          <label className="flex items-center gap-2 text-[#E2E8F0] cursor-pointer whitespace-nowrap">
             <input
               type="checkbox"
               checked={state.settings.autoAllowLocalFallback}
@@ -189,9 +247,9 @@ export function AiModelsView({
             />
             Allow Local Fallback
           </label>
-        </div>
+        </Card>
 
-        <div className="flex items-center justify-between text-xs text-[#94A3B8]">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#94A3B8]">
           <span>
             Vault status:{" "}
             <strong
@@ -209,35 +267,37 @@ export function AiModelsView({
             </strong>
           </span>
         </div>
-      </section>
+      </Card>
 
       {feedback && (
-        <div className="rounded-lg border border-[#38BDF8]/40 bg-[#38BDF8]/10 px-4 py-2.5 text-xs text-[#E2E8F0]">
+        <InlineAlert tone="info" onDismiss={() => setFeedback(null)}>
           {feedback}
-        </div>
+        </InlineAlert>
       )}
 
-      {/* Local Runtime Diagnostics */}
-      <section className="rounded-xl border border-[#262A33] bg-[#0F1014] p-5 space-y-4">
+      {/* Local Runtime Diagnostics + Model Download Manager */}
+      <Card className="p-5 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-semibold text-[#E2E8F0]">
-              Local AI Runtimes (Offline Mode Ready)
+            <h2 className="font-display text-sm font-semibold text-[#E4E7EC]">
+              Local Model Setup &amp; Download Manager (Offline Mode Ready)
             </h2>
             <p className="text-xs text-[#94A3B8]">
-              Probe localhost Ollama and LM Studio services to verify installed binaries, server
-              state, and loaded models.
+              Installing ONYX does not automatically bundle an AI model. Install Ollama or LM
+              Studio, verify runtime status, and download models with confirmation.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => void handleProbeLocal()}
-            disabled={probing}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#262A33] bg-[#171A20] px-3 py-1.5 text-xs text-[#E2E8F0] hover:border-[#38BDF8]/60"
-          >
-            <RefreshCw className={`size-3.5 ${probing ? "animate-spin" : ""}`} />
-            {probing ? "Probing…" : "Probe Local Runtimes"}
-          </button>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#262A33] bg-[#060709] px-3 py-1.5 text-xs text-[#94A3B8] tabular-nums">
+              <HardDrive className="size-3.5 text-[#38BDF8]" />
+              Disk free:{" "}
+              <strong className="text-[#E2E8F0]">{formatGb(diskSpace?.freeBytes)}</strong>
+            </span>
+            <Button size="sm" loading={probing} onClick={() => void handleProbeLocal()}>
+              {!probing && <RefreshCw className="size-3.5" />}
+              {probing ? "Probing…" : "Refresh & Probe Runtimes"}
+            </Button>
+          </div>
         </div>
 
         <div className="grid gap-4 md:grid-cols-2">
@@ -250,18 +310,18 @@ export function AiModelsView({
               (id === "ollama" ? "https://ollama.com/download" : "https://lmstudio.ai/");
 
             return (
-              <div
-                key={id}
-                className="rounded-lg border border-[#262A33] bg-[#060709] p-4 space-y-3"
-              >
+              <Card key={id} variant="inset" className="p-4 space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="font-semibold text-[#E2E8F0]">{label}</span>
-                  <span
-                    className={`rounded px-2 py-0.5 font-mono text-[10px] ${
-                      diag?.connected
-                        ? "bg-emerald-500/15 text-emerald-300"
-                        : "bg-amber-500/15 text-amber-300"
-                    }`}
+                  <span className="font-display font-semibold text-[#E4E7EC]">{label}</span>
+                  <StatusTag
+                    tone={diag?.connected ? "success" : "warning"}
+                    icon={
+                      diag?.connected ? (
+                        <CheckCircle2 className="size-3" />
+                      ) : (
+                        <AlertTriangle className="size-3" />
+                      )
+                    }
                   >
                     {diag
                       ? diag.connected
@@ -270,7 +330,7 @@ export function AiModelsView({
                           ? "No Model"
                           : "Offline"
                       : cfg.status}
-                  </span>
+                  </StatusTag>
                 </div>
 
                 {diag ? (
@@ -284,12 +344,7 @@ export function AiModelsView({
                   <p className="text-xs text-[#94A3B8]">{cfg.statusMessage}</p>
                 )}
 
-                {diag?.error && (
-                  <div className="flex items-start gap-2 rounded border border-amber-500/30 bg-amber-500/10 p-2 text-xs text-amber-200">
-                    <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-                    <span>{diag.error}</span>
-                  </div>
-                )}
+                {diag?.error && <InlineAlert tone="warning">{diag.error}</InlineAlert>}
 
                 <div className="flex items-center justify-between pt-1 text-xs">
                   <span className="font-mono text-[#64748B]">{cfg.endpoint}</span>
@@ -301,11 +356,113 @@ export function AiModelsView({
                     Official Download <ExternalLink className="size-3" />
                   </button>
                 </div>
-              </div>
+              </Card>
             );
           })}
         </div>
-      </section>
+
+        {/* Active Pull Progress */}
+        {pullProgress && (
+          <Card variant="highlight" className="p-4 space-y-2.5 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="font-mono text-[#E2E8F0]">
+                {pullProgress.modelId} — {pullProgress.message}
+              </span>
+              <div className="flex items-center gap-3">
+                <span className="font-mono text-[#38BDF8] tabular-nums">
+                  {pullProgress.percent}%
+                </span>
+                {isPulling && (
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    onClick={() => void onCancelOllamaPull(pullProgress.modelId)}
+                  >
+                    <X className="size-3" /> Cancel
+                  </Button>
+                )}
+              </div>
+            </div>
+            <ProgressBar
+              value={pullProgress.percent}
+              label={`Downloading ${pullProgress.modelId}`}
+            />
+          </Card>
+        )}
+
+        {/* Curated Official Ollama Model Catalog */}
+        <div className="space-y-3 border-t border-[#262A33] pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-display font-semibold text-[#E4E7EC]">
+              Curated Official Ollama Library Models (Explicit Confirmation Required)
+            </span>
+            <span className="text-[#94A3B8]">
+              Requires Ollama running on localhost · LM Studio models are downloaded inside LM
+              Studio
+            </span>
+          </div>
+          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+            {ollamaCatalog.map((entry) => {
+              const isInstalled = installedOllamaIds.has(entry.id);
+              const enoughDisk =
+                diskSpace?.freeBytes === null ||
+                diskSpace?.freeBytes === undefined ||
+                diskSpace.freeBytes >= entry.estimatedBytes + 1_000_000_000;
+
+              return (
+                <Card
+                  key={entry.id}
+                  variant="inset"
+                  className="flex flex-col justify-between p-3.5 text-xs"
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-display font-semibold text-[#E4E7EC]">
+                        {entry.name}
+                      </span>
+                      <span className="font-mono text-[11px] text-[#38BDF8] tabular-nums">
+                        {entry.estimatedSizeLabel}
+                      </span>
+                    </div>
+                    <p className="text-[#94A3B8] leading-relaxed">{entry.summary}</p>
+                    <div className="font-mono text-[10px] text-[#64748B] tabular-nums">
+                      {entry.id} · {entry.parameterSize} · {entry.recommendedRamGb} GB RAM+
+                    </div>
+                  </div>
+                  <div className="mt-3 flex items-center justify-between border-t border-[#262A33] pt-2.5">
+                    {isInstalled ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void onUpdateMode("offline").then(() =>
+                            onSetDefaultModel("ollama", entry.id),
+                          )
+                        }
+                        className="inline-flex items-center gap-1 font-medium text-emerald-300 hover:underline"
+                      >
+                        <CheckCircle2 className="size-3.5" /> Installed · Use Offline
+                      </button>
+                    ) : !enoughDisk ? (
+                      <StatusTag tone="error" icon={<XCircle className="size-3" />}>
+                        Insufficient disk space
+                      </StatusTag>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="accent-outline"
+                        disabled={isPulling}
+                        onClick={() => setConfirmPullEntry(entry)}
+                      >
+                        <Download className="size-3" /> Pull via Ollama
+                      </Button>
+                    )}
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
+        </div>
+      </Card>
 
       {/* Provider Cards */}
       <section className="grid gap-4 lg:grid-cols-2">
@@ -314,35 +471,32 @@ export function AiModelsView({
           const offlineBlocked = state.settings.operatingMode === "offline" && p.kind === "cloud";
 
           return (
-            <div
-              key={p.id}
-              className="rounded-xl border border-[#262A33] bg-[#0F1014] p-5 space-y-4"
-            >
+            <Card key={p.id} className="p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">
                   <Cpu className="size-4 text-[#38BDF8]" />
                   <div>
-                    <h3 className="font-semibold text-[#E2E8F0]">{p.name}</h3>
+                    <h3 className="font-display font-semibold text-[#E4E7EC]">{p.name}</h3>
                     <span className="font-mono text-[10px] uppercase text-[#94A3B8]">
                       {p.kind} provider
                     </span>
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
-                  <span
-                    className={`rounded px-2 py-0.5 font-mono text-[10px] ${
+                  <StatusTag
+                    tone={
                       offlineBlocked
-                        ? "bg-[#A78BFA]/15 text-[#A78BFA]"
+                        ? "violet"
                         : p.status === "connected"
-                          ? "bg-emerald-500/15 text-emerald-300"
+                          ? "success"
                           : p.status === "error"
-                            ? "bg-red-500/15 text-red-300"
-                            : "bg-[#171A20] text-[#94A3B8]"
-                    }`}
+                            ? "error"
+                            : "neutral"
+                    }
                   >
                     {offlineBlocked ? "Blocked in Offline" : p.status}
-                  </span>
-                  <label className="flex items-center gap-1.5 text-xs text-[#E2E8F0]">
+                  </StatusTag>
+                  <label className="flex items-center gap-1.5 text-xs text-[#E2E8F0] cursor-pointer">
                     <input
                       type="checkbox"
                       checked={p.enabled}
@@ -357,18 +511,17 @@ export function AiModelsView({
               <div className="space-y-2 text-xs">
                 <label className="block text-[#94A3B8]">Endpoint URL</label>
                 <div className="flex gap-2">
-                  <input
+                  <Input
                     value={endpointValue}
                     onChange={(e) => setEndpointDrafts((d) => ({ ...d, [p.id]: e.target.value }))}
-                    className="flex-1 rounded-lg border border-[#262A33] bg-[#060709] px-3 py-1.5 font-mono text-xs text-[#E2E8F0]"
+                    className="flex-1 font-mono"
                   />
-                  <button
-                    type="button"
+                  <Button
+                    size="sm"
                     onClick={() => void onUpdateProvider(p.id, { endpoint: endpointValue })}
-                    className="rounded-lg border border-[#262A33] bg-[#171A20] px-3 py-1.5 text-xs text-[#E2E8F0] hover:border-[#38BDF8]/60"
                   >
                     Save
-                  </button>
+                  </Button>
                 </div>
               </div>
 
@@ -382,7 +535,7 @@ export function AiModelsView({
                     {p.hasApiKey && (
                       <button
                         type="button"
-                        onClick={() => void onDeleteApiKey(p.id)}
+                        onClick={() => setConfirmDeleteKeyId(p.id)}
                         className="inline-flex items-center gap-1 text-red-300 hover:underline"
                       >
                         <Trash2 className="size-3" /> Delete Key
@@ -390,70 +543,68 @@ export function AiModelsView({
                     )}
                   </div>
                   <div className="flex gap-2">
-                    <input
+                    <Input
                       type="password"
                       value={keyInputs[p.id] ?? ""}
                       onChange={(e) => setKeyInputs((k) => ({ ...k, [p.id]: e.target.value }))}
                       placeholder={p.hasApiKey ? "Enter new key to replace…" : "Paste API key…"}
-                      className="flex-1 rounded-lg border border-[#262A33] bg-[#060709] px-3 py-1.5 text-xs text-[#E2E8F0]"
+                      className="flex-1"
                     />
-                    <button
-                      type="button"
-                      onClick={() => void handleSaveKey(p.id)}
-                      className="rounded-lg bg-[#38BDF8] px-3 py-1.5 text-xs font-semibold text-[#060709]"
-                    >
+                    <Button size="sm" variant="primary" onClick={() => void handleSaveKey(p.id)}>
                       Save Key
-                    </button>
+                    </Button>
                   </div>
                 </div>
               )}
 
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#262A33] pt-3 text-xs">
-                <span className="max-w-[60%] truncate text-[#94A3B8]" title={p.statusMessage}>
+                <span className="max-w-[55%] truncate text-[#94A3B8]" title={p.statusMessage}>
                   {p.statusMessage}
                 </span>
                 <div className="flex items-center gap-2">
-                  <button
-                    type="button"
+                  <Button
+                    size="sm"
                     disabled={offlineBlocked}
                     onClick={() => void onRefreshModels(p.id)}
-                    className="rounded-lg border border-[#262A33] bg-[#171A20] px-2.5 py-1 text-xs text-[#E2E8F0] disabled:opacity-40"
                   >
                     Fetch Models
-                  </button>
-                  <button
-                    type="button"
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="accent-outline"
                     disabled={offlineBlocked || testingId === p.id}
+                    loading={testingId === p.id}
                     onClick={() => void handleTest(p.id)}
-                    className="rounded-lg border border-[#38BDF8]/50 bg-[#38BDF8]/10 px-2.5 py-1 text-xs font-medium text-[#38BDF8] disabled:opacity-40"
                   >
                     {testingId === p.id ? "Testing…" : "Test Connection"}
-                  </button>
+                  </Button>
                 </div>
               </div>
-            </div>
+            </Card>
           );
         })}
       </section>
 
       {/* Model Directory */}
-      <section className="rounded-xl border border-[#262A33] bg-[#0F1014] p-5 space-y-4">
+      <Card className="p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-sm font-semibold text-[#E2E8F0]">Model Selector & Capabilities</h2>
+          <h2 className="font-display text-sm font-semibold text-[#E4E7EC]">
+            Model Selector &amp; Capabilities
+          </h2>
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative">
-              <Search className="pointer-events-none absolute left-2.5 top-2 size-3.5 text-[#64748B]" />
-              <input
+              <Search className="pointer-events-none absolute left-2.5 top-2.5 size-3.5 text-[#64748B]" />
+              <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search models…"
-                className="rounded-lg border border-[#262A33] bg-[#060709] py-1.5 pl-8 pr-3 text-xs text-[#E2E8F0]"
+                className="w-48 pl-8"
               />
             </div>
-            <select
+            <Select
               value={providerFilter}
               onChange={(e) => setProviderFilter(e.target.value as ProviderId | "all")}
-              className="rounded-lg border border-[#262A33] bg-[#060709] px-2.5 py-1.5 text-xs text-[#E2E8F0]"
+              aria-label="Filter models by provider"
             >
               <option value="all">All Providers</option>
               {providers.map((p) => (
@@ -461,11 +612,11 @@ export function AiModelsView({
                   {p.name}
                 </option>
               ))}
-            </select>
-            <select
+            </Select>
+            <Select
               value={capFilter}
               onChange={(e) => setCapFilter(e.target.value as CapabilityKey | "all")}
-              className="rounded-lg border border-[#262A33] bg-[#060709] px-2.5 py-1.5 text-xs text-[#E2E8F0]"
+              aria-label="Filter models by capability"
             >
               <option value="all">All Capabilities</option>
               {CAPABILITIES.map((c) => (
@@ -473,15 +624,16 @@ export function AiModelsView({
                   {c}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
         </div>
 
         {allModels.length === 0 ? (
-          <p className="text-xs text-[#94A3B8]">
-            No matching models cached. Click &ldquo;Fetch Models&rdquo; or &ldquo;Probe Local
-            Runtimes&rdquo; above.
-          </p>
+          <EmptyState
+            icon={<Cpu className="size-4" />}
+            title="No matching models cached"
+            description='Click "Fetch Models" on a provider or "Refresh & Probe Runtimes" above to populate live models.'
+          />
         ) : (
           <div className="grid gap-2.5 md:grid-cols-2 lg:grid-cols-3">
             {allModels.map((m) => {
@@ -540,8 +692,8 @@ export function AiModelsView({
                     </div>
                   </div>
 
-                  <div className="mt-3 flex items-center justify-between pt-2 border-t border-[#262A33]">
-                    <span className="text-[10px] text-[#64748B]">
+                  <div className="mt-3 flex items-center justify-between border-t border-[#262A33] pt-2">
+                    <span className="text-[10px] text-[#64748B] tabular-nums">
                       {m.sizeLabel ||
                         (m.contextWindow ? `${Math.round(m.contextWindow / 1000)}k ctx` : "")}
                     </span>
@@ -559,7 +711,40 @@ export function AiModelsView({
             })}
           </div>
         )}
-      </section>
+      </Card>
+
+      <ConfirmDialog
+        open={confirmPullEntry !== null}
+        title="Download local model via Ollama?"
+        description={
+          confirmPullEntry
+            ? `Model "${confirmPullEntry.id}" (${confirmPullEntry.estimatedSizeLabel}, recommended ${confirmPullEntry.recommendedRamGb} GB RAM+) will download from the official Ollama registry to your local runtime.`
+            : ""
+        }
+        confirmLabel="Confirm Download"
+        tone="info"
+        onCancel={() => setConfirmPullEntry(null)}
+        onConfirm={() => void handleConfirmPull()}
+      />
+
+      <ConfirmDialog
+        open={confirmDeleteKeyId !== null}
+        title="Delete stored API key?"
+        description={
+          confirmDeleteKeyId
+            ? `This removes the encrypted ${confirmDeleteKeyId} API key from your OS credential vault.`
+            : ""
+        }
+        confirmLabel="Delete API Key"
+        tone="danger"
+        onCancel={() => setConfirmDeleteKeyId(null)}
+        onConfirm={() => {
+          if (!confirmDeleteKeyId) return;
+          const id = confirmDeleteKeyId;
+          setConfirmDeleteKeyId(null);
+          void onDeleteApiKey(id);
+        }}
+      />
     </div>
   );
 }

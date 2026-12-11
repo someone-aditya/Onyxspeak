@@ -12,6 +12,15 @@ const onyxDesktopBridge = {
   testProvider: (providerId: string) => ipcRenderer.invoke("onyx:testProvider", providerId),
   refreshModels: (providerId: string) => ipcRenderer.invoke("onyx:refreshModels", providerId),
   probeLocalRuntimes: () => ipcRenderer.invoke("onyx:probeLocalRuntimes"),
+  getOllamaCatalog: () => ipcRenderer.invoke("onyx:getOllamaCatalog"),
+  getDiskSpace: () => ipcRenderer.invoke("onyx:getDiskSpace"),
+  pullOllamaModel: (modelId: string) => ipcRenderer.invoke("onyx:pullOllamaModel", modelId),
+  cancelOllamaPull: (modelId: string) => ipcRenderer.invoke("onyx:cancelOllamaPull", modelId),
+  onOllamaPullProgress: (cb: (progress: unknown) => void) => {
+    const handler = (_e: unknown, data: unknown) => cb(data);
+    ipcRenderer.on("onyx:ollamaPullProgress", handler);
+    return () => ipcRenderer.removeListener("onyx:ollamaPullProgress", handler);
+  },
   createConversation: (title?: string, projectId?: string | null) =>
     ipcRenderer.invoke("onyx:createConversation", { title, projectId }),
   renameConversation: (id: string, title: string) =>

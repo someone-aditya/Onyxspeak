@@ -32,11 +32,12 @@ jobs:
           ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
         run: npm install
 
-      - name: Typecheck & run desktop tests
+      - name: Typecheck, test & build desktop bundle
         working-directory: desktop
         run: |
           npm run typecheck
           npm run test
+          npm run build
 
   build-windows:
     needs: test-desktop
@@ -128,9 +129,12 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          repository: ${{ github.repository }}
           tag_name: ${{ github.event.inputs.release_tag || github.ref_name }}
+          target_commitish: ${{ github.sha }}
           name: ONYX ${{ github.event.inputs.release_tag || github.ref_name }}
           prerelease: true
           generate_release_notes: true
+          fail_on_unmatched_files: true
           files: |
             release-assets/*

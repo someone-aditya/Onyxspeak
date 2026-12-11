@@ -1,5 +1,6 @@
 import {
   Activity,
+  CheckCircle2,
   Cpu,
   HardDrive,
   MemoryStick,
@@ -7,8 +8,10 @@ import {
   Network,
   RefreshCw,
   Server,
+  XCircle,
 } from "lucide-react";
 import type { SystemMetrics, VoiceEngineStatus } from "../../../../shared/types";
+import { Button, Card, PageHeader, ProgressBar, StatusTag } from "../components/ui/Primitives";
 import type { DesktopAppState } from "../types";
 
 interface SystemMonitorViewProps {
@@ -48,89 +51,83 @@ export function SystemMonitorView({
 
   return (
     <div className="mx-auto max-w-7xl space-y-6 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-[#E2E8F0]">System Monitor</h1>
-          <p className="mt-1 text-sm text-[#94A3B8]">
-            Live hardware telemetry, voice engine diagnostics, and AI runtime availability.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => void onRefreshMetrics()}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-[#262A33] bg-[#0F1014] px-3 py-1.5 text-xs text-[#E2E8F0] hover:border-[#38BDF8]/60"
-        >
-          <RefreshCw className="size-3.5" />
-          Sample Now
-        </button>
-      </div>
+      <PageHeader
+        eyebrow="Telemetry & Health"
+        title="System Monitor"
+        description="Live hardware utilization, local and cloud AI runtime availability, and speech engine diagnostics."
+        actions={
+          <Button size="sm" onClick={() => void onRefreshMetrics()}>
+            <RefreshCw className="size-3.5" />
+            Sample Now
+          </Button>
+        }
+      />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-xl border border-[#262A33] bg-[#0F1014] p-5">
+        <Card className="p-5 space-y-3">
           <div className="flex items-center justify-between text-xs text-[#94A3B8]">
             <span>CPU Usage</span>
             <Cpu className="size-4 text-[#38BDF8]" />
           </div>
-          <div className="mt-2 font-mono text-2xl font-bold text-[#E2E8F0]">
+          <div className="font-mono text-2xl font-bold text-[#E4E7EC] tabular-nums">
             {metrics?.cpuUsagePercent !== null && metrics?.cpuUsagePercent !== undefined
               ? `${metrics.cpuUsagePercent}%`
               : "Sampling…"}
           </div>
-          <div
-            className="mt-1 truncate text-xs text-[#64748B]"
-            title={metrics?.cpuModel ?? undefined}
-          >
+          <ProgressBar value={metrics?.cpuUsagePercent ?? 0} label="CPU utilization" />
+          <div className="truncate text-xs text-[#64748B]" title={metrics?.cpuModel ?? undefined}>
             {metrics ? `${metrics.cpuCores} cores · ${metrics.cpuModel ?? "CPU"}` : "Unavailable"}
           </div>
-        </div>
+        </Card>
 
-        <div className="rounded-xl border border-[#262A33] bg-[#0F1014] p-5">
+        <Card className="p-5 space-y-3">
           <div className="flex items-center justify-between text-xs text-[#94A3B8]">
             <span>Memory (RAM)</span>
             <MemoryStick className="size-4 text-[#38BDF8]" />
           </div>
-          <div className="mt-2 font-mono text-2xl font-bold text-[#E2E8F0]">
+          <div className="font-mono text-2xl font-bold text-[#E4E7EC] tabular-nums">
             {metrics ? `${metrics.ramUsagePercent}%` : "Unavailable"}
           </div>
-          <div className="mt-1 text-xs text-[#64748B]">
+          <ProgressBar value={metrics?.ramUsagePercent ?? 0} label="Memory utilization" />
+          <div className="text-xs text-[#64748B] tabular-nums">
             {metrics
               ? `${formatBytes(metrics.ramUsedBytes)} / ${formatBytes(metrics.ramTotalBytes)}`
               : "Unavailable"}
           </div>
-        </div>
+        </Card>
 
-        <div className="rounded-xl border border-[#262A33] bg-[#0F1014] p-5">
+        <Card className="p-5 space-y-3">
           <div className="flex items-center justify-between text-xs text-[#94A3B8]">
             <span>Storage Free</span>
             <HardDrive className="size-4 text-[#38BDF8]" />
           </div>
-          <div className="mt-2 font-mono text-2xl font-bold text-[#E2E8F0]">
+          <div className="font-mono text-2xl font-bold text-[#E4E7EC] tabular-nums">
             {formatBytes(metrics?.storageFreeBytes)}
           </div>
-          <div className="mt-1 text-xs text-[#64748B]">
-            Total: {formatBytes(metrics?.storageTotalBytes)}
+          <div className="text-xs text-[#64748B] tabular-nums">
+            Total capacity: {formatBytes(metrics?.storageTotalBytes)}
           </div>
-        </div>
+        </Card>
 
-        <div className="rounded-xl border border-[#262A33] bg-[#0F1014] p-5">
+        <Card className="p-5 space-y-3">
           <div className="flex items-center justify-between text-xs text-[#94A3B8]">
-            <span>Process RSS & Uptime</span>
+            <span>Process RSS &amp; Uptime</span>
             <Activity className="size-4 text-[#38BDF8]" />
           </div>
-          <div className="mt-2 font-mono text-2xl font-bold text-[#E2E8F0]">
+          <div className="font-mono text-2xl font-bold text-[#E4E7EC] tabular-nums">
             {formatBytes(metrics?.processMemoryRssBytes)}
           </div>
-          <div className="mt-1 text-xs text-[#64748B]">
+          <div className="text-xs text-[#64748B] tabular-nums">
             OS uptime: {formatUptime(metrics?.uptimeSeconds)}
           </div>
-        </div>
+        </Card>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <section className="rounded-xl border border-[#262A33] bg-[#0F1014] p-5 space-y-3">
-          <h2 className="flex items-center gap-2 text-sm font-semibold text-[#E2E8F0]">
+        <Card className="p-5 space-y-3">
+          <h2 className="flex items-center gap-2 font-display text-sm font-semibold text-[#E4E7EC]">
             <Server className="size-4 text-[#38BDF8]" />
-            Provider & Task Health
+            Provider &amp; Task Health
           </h2>
           <div className="space-y-2 text-xs">
             {providerList.map((p) => (
@@ -139,36 +136,62 @@ export function SystemMonitorView({
                 className="flex items-center justify-between rounded-lg border border-[#262A33] bg-[#060709] px-3 py-2"
               >
                 <span className="font-medium text-[#E2E8F0]">{p.name}</span>
-                <span className="font-mono text-[#94A3B8]">{p.status}</span>
+                <StatusTag
+                  tone={
+                    p.status === "connected"
+                      ? "success"
+                      : p.status === "error"
+                        ? "error"
+                        : "neutral"
+                  }
+                >
+                  {p.status}
+                </StatusTag>
               </div>
             ))}
           </div>
-          <div className="rounded-lg border border-[#262A33] bg-[#060709] p-3 text-xs text-[#94A3B8]">
+          <Card variant="inset" className="p-3 text-xs text-[#94A3B8]">
             Active running Mission Control tasks:{" "}
-            <strong className="text-[#E2E8F0]">{runningTasks.length}</strong>
-          </div>
-        </section>
+            <strong className="font-mono text-[#E2E8F0] tabular-nums">{runningTasks.length}</strong>
+          </Card>
+        </Card>
 
-        <section className="rounded-xl border border-[#262A33] bg-[#0F1014] p-5 space-y-3">
-          <h2 className="flex items-center gap-2 text-sm font-semibold text-[#E2E8F0]">
+        <Card className="p-5 space-y-3">
+          <h2 className="flex items-center gap-2 font-display text-sm font-semibold text-[#E4E7EC]">
             <Mic className="size-4 text-[#38BDF8]" />
-            Voice Engine & Network
+            Voice Engine &amp; Network
           </h2>
           {voiceStatus ? (
             <div className="space-y-2 text-xs">
-              <div className="flex justify-between rounded-lg border border-[#262A33] bg-[#060709] px-3 py-2">
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-[#262A33] bg-[#060709] px-3 py-2">
                 <span className="text-[#94A3B8]">Local STT ({voiceStatus.sttEngineName})</span>
-                <span className={voiceStatus.sttAvailable ? "text-emerald-300" : "text-amber-300"}>
-                  {voiceStatus.sttAvailable
-                    ? "Ready"
-                    : voiceStatus.sttMissingReason || "Unavailable"}
-                </span>
+                <StatusTag
+                  tone={voiceStatus.sttAvailable ? "success" : "warning"}
+                  icon={
+                    voiceStatus.sttAvailable ? (
+                      <CheckCircle2 className="size-3" />
+                    ) : (
+                      <XCircle className="size-3" />
+                    )
+                  }
+                >
+                  {voiceStatus.sttAvailable ? "Ready" : "Not configured"}
+                </StatusTag>
               </div>
-              <div className="flex justify-between rounded-lg border border-[#262A33] bg-[#060709] px-3 py-2">
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-[#262A33] bg-[#060709] px-3 py-2">
                 <span className="text-[#94A3B8]">OS TTS ({voiceStatus.ttsEngineName})</span>
-                <span className={voiceStatus.ttsAvailable ? "text-emerald-300" : "text-amber-300"}>
+                <StatusTag
+                  tone={voiceStatus.ttsAvailable ? "success" : "warning"}
+                  icon={
+                    voiceStatus.ttsAvailable ? (
+                      <CheckCircle2 className="size-3" />
+                    ) : (
+                      <XCircle className="size-3" />
+                    )
+                  }
+                >
                   {voiceStatus.ttsAvailable ? "Available" : "Unavailable"}
-                </span>
+                </StatusTag>
               </div>
             </div>
           ) : (
@@ -185,7 +208,7 @@ export function SystemMonitorView({
                 {metrics.networkInterfaces.map((n, idx) => (
                   <div
                     key={`${n.name}-${idx}`}
-                    className="flex justify-between rounded border border-[#262A33] bg-[#060709] px-2.5 py-1.5 font-mono text-[11px]"
+                    className="flex justify-between rounded border border-[#262A33] bg-[#060709] px-2.5 py-1.5 font-mono text-[11px] tabular-nums"
                   >
                     <span className="text-[#E2E8F0]">{n.name}</span>
                     <span className="text-[#94A3B8]">
@@ -198,7 +221,7 @@ export function SystemMonitorView({
               <p className="text-xs text-[#94A3B8]">No network interface telemetry.</p>
             )}
           </div>
-        </section>
+        </Card>
       </div>
     </div>
   );

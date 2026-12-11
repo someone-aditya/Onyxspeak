@@ -1,6 +1,7 @@
 import { X } from "lucide-react";
 import type { FaceCustomization, FaceState } from "../../../../shared/types";
 import { DesktopFace } from "../components/DesktopFace";
+import { OnyxLogo } from "../components/ui/OnyxLogo";
 
 interface FloatingFaceViewProps {
   faceState: FaceState;
@@ -15,27 +16,28 @@ export function FloatingFaceView({
   customization,
   onClose,
 }: FloatingFaceViewProps) {
+  const accent = faceState === "private" ? "#A78BFA" : "#38BDF8";
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden border border-[#262A33] bg-[#060709] text-[#E2E8F0]">
       <div
-        className="flex h-8 items-center justify-between border-b border-[#262A33] bg-[#0F1014] px-3"
+        className="flex h-9 items-center justify-between border-b border-[#262A33] bg-[#0F1014] px-3"
         style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
       >
-        <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-widest text-[#38BDF8]">
-          <span className="size-2 rounded-full bg-[#38BDF8]" />
-          ONYX · {faceState}
+        <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-widest text-[#E4E7EC]">
+          <OnyxLogo size={14} accentColor={accent} />
+          <span>ONYX · {faceState}</span>
         </div>
         <button
           type="button"
           onClick={onClose}
           aria-label="Hide floating face"
           style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
-          className="rounded p-0.5 text-[#94A3B8] hover:text-[#E2E8F0]"
+          className="rounded p-1 text-[#94A3B8] transition-colors hover:bg-[#171A20] hover:text-[#E2E8F0]"
         >
           <X className="size-3.5" />
         </button>
       </div>
-      <div className="flex-1">
+      <div className="min-h-0 flex-1">
         <DesktopFace
           state={faceState}
           speechAmplitude={speechAmplitude}

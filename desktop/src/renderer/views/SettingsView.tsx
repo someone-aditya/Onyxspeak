@@ -17,6 +17,9 @@ import {
   User,
 } from "lucide-react";
 import type { AppSettings, NavSectionId, UpdateState, VoiceMode } from "../../../../shared/types";
+import { ConfirmDialog } from "../components/ui/ConfirmDialog";
+import { Button, Card, Input, PageHeader, Select, StatusTag } from "../components/ui/Primitives";
+import type { ToastItem } from "../components/ui/ToastContainer";
 import type { DesktopAppState } from "../types";
 
 interface SettingsViewProps {
@@ -40,6 +43,7 @@ interface SettingsViewProps {
   onCheckUpdates: () => Promise<void>;
   onOpenExternalUrl: (url: string) => Promise<void>;
   onQuitApp: () => Promise<void>;
+  onNotify?: (tone: ToastItem["tone"], title: string, detail?: string) => void;
 }
 
 const SECTIONS = [
@@ -73,6 +77,7 @@ export function SettingsView({
   onCheckUpdates,
   onOpenExternalUrl,
   onQuitApp,
+  onNotify,
 }: SettingsViewProps) {
   const [tab, setTab] = useState<SettingsTab>("general");
   const [newMemory, setNewMemory] = useState("");
@@ -80,6 +85,7 @@ export function SettingsView({
     "preference" | "project" | "fact" | "workflow"
   >("preference");
   const [confirmRestorePath, setConfirmRestorePath] = useState<string | null>(null);
+  const [confirmPurgeConvId, setConfirmPurgeConvId] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
 
   const activeProfile =
@@ -114,34 +120,30 @@ export function SettingsView({
         : p,
     );
     await onUpdateSettings({ profiles: nextProfiles });
+    onNotify?.("success", "Profile saved");
   };
 
   return (
-    <div className="mx-auto max-w-7xl p-6">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-[#E2E8F0]">Settings</h1>
-          <p className="mt-1 text-sm text-[#94A3B8]">
-            Manage profiles, digital face styling, voice engines, memory, backups, and desktop
-            updates.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => void onQuitApp()}
-          className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-1.5 text-xs font-medium text-red-300 hover:bg-red-500/20"
-        >
-          Exit ONYX Desktop
-        </button>
-      </div>
+    <div className="mx-auto max-w-7xl space-y-6 p-6">
+      <PageHeader
+        eyebrow="Configuration"
+        title="Settings"
+        description="Manage profiles, digital face styling, voice engines, memory, backups, and desktop updates."
+        actions={
+          <Button variant="danger" size="sm" onClick={() => void onQuitApp()}>
+            Exit ONYX Desktop
+          </Button>
+        }
+      />
 
       <div className="grid gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
-        <div className="space-y-1 rounded-xl border border-[#262A33] bg-[#0F1014] p-2.5 h-fit">
+        <Card className="p-2.5 h-fit space-y-1">
           {SECTIONS.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               type="button"
               onClick={() => setTab(id)}
+              aria-current={tab === id ? "page" : undefined}
               className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs transition-colors ${
                 tab === id
                   ? "bg-[#171A20] font-medium text-[#38BDF8] ring-1 ring-[#38BDF8]/40"
@@ -149,79 +151,76 @@ export function SettingsView({
               }`}
             >
               <Icon className="size-4 shrink-0" />
-              {label}
+              <span className="truncate">{label}</span>
             </button>
           ))}
-          <div className="border-t border-[#262A33] pt-2">
+          <div className="border-t border-[#262A33] pt-2 space-y-1">
             <button
               type="button"
               onClick={() => onNavigate("ai-models")}
               className="w-full rounded-lg px-3 py-2 text-left text-xs text-[#94A3B8] hover:bg-[#171A20] hover:text-[#E2E8F0]"
             >
-              AI Providers & Models →
+              AI Providers &amp; Models →
             </button>
             <button
               type="button"
               onClick={() => onNavigate("integrations")}
               className="w-full rounded-lg px-3 py-2 text-left text-xs text-[#94A3B8] hover:bg-[#171A20] hover:text-[#E2E8F0]"
             >
-              Integrations & Permissions →
+              Integrations &amp; Permissions →
             </button>
           </div>
-        </div>
+        </Card>
 
-        <div className="rounded-xl border border-[#262A33] bg-[#0F1014] p-6 space-y-6">
+        <Card className="p-6 space-y-6">
           {tab === "general" && (
             <div className="space-y-4">
-              <h2 className="text-base font-semibold text-[#E2E8F0]">General & Profile</h2>
+              <h2 className="font-display text-base font-semibold text-[#E4E7EC]">
+                General &amp; Profile
+              </h2>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-xs text-[#94A3B8]">User Profile Name</label>
-                  <input
-                    value={profileName}
-                    onChange={(e) => setProfileName(e.target.value)}
-                    className="w-full rounded-lg border border-[#262A33] bg-[#060709] px-3 py-2 text-sm text-[#E2E8F0]"
-                  />
+                  <Input value={profileName} onChange={(e) => setProfileName(e.target.value)} />
                 </div>
                 <div>
                   <label className="mb-1 block text-xs text-[#94A3B8]">Assistant Name</label>
-                  <input
-                    value={assistantName}
-                    onChange={(e) => setAssistantName(e.target.value)}
-                    className="w-full rounded-lg border border-[#262A33] bg-[#060709] px-3 py-2 text-sm text-[#E2E8F0]"
-                  />
+                  <Input value={assistantName} onChange={(e) => setAssistantName(e.target.value)} />
                 </div>
                 <div>
                   <label className="mb-1 block text-xs text-[#94A3B8]">Personality Style</label>
-                  <select
+                  <Select
                     value={personality}
                     onChange={(e) =>
                       setPersonality(
                         e.target.value as "balanced" | "concise" | "analytical" | "creative",
                       )
                     }
-                    className="w-full rounded-lg border border-[#262A33] bg-[#060709] px-3 py-2 text-sm text-[#E2E8F0]"
+                    className="w-full"
                   >
                     <option value="balanced">Balanced</option>
                     <option value="concise">Concise</option>
                     <option value="analytical">Analytical</option>
                     <option value="creative">Creative</option>
-                  </select>
+                  </Select>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => void saveProfile()}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#38BDF8] px-4 py-2 text-xs font-semibold text-[#060709]"
-              >
-                <Save className="size-3.5" /> Save Profile
-              </button>
+              <div className="flex flex-wrap items-center gap-3">
+                <Button variant="primary" onClick={() => void saveProfile()}>
+                  <Save className="size-3.5" /> Save Profile
+                </Button>
+                <Button onClick={() => void onUpdateSettings({ onboardingCompleted: false })}>
+                  Re-run First-Time Setup Wizard
+                </Button>
+              </div>
             </div>
           )}
 
           {tab === "appearance" && (
             <div className="space-y-4">
-              <h2 className="text-base font-semibold text-[#E2E8F0]">Appearance & Digital Face</h2>
+              <h2 className="font-display text-base font-semibold text-[#E4E7EC]">
+                Appearance &amp; Digital Face
+              </h2>
               <div className="grid gap-4 sm:grid-cols-2 text-xs">
                 <div>
                   <label className="mb-1 block text-[#94A3B8]">Face Color</label>
@@ -257,7 +256,7 @@ export function SettingsView({
                 </div>
                 <div>
                   <label className="mb-1 block text-[#94A3B8]">Particle Density</label>
-                  <select
+                  <Select
                     value={state.settings.faceCustomization.particleDensity}
                     onChange={(e) =>
                       void onUpdateSettings({
@@ -267,15 +266,15 @@ export function SettingsView({
                         },
                       })
                     }
-                    className="w-full rounded-lg border border-[#262A33] bg-[#060709] px-3 py-2 text-xs text-[#E2E8F0]"
+                    className="w-full"
                   >
                     <option value="low">Low</option>
                     <option value="balanced">Balanced</option>
                     <option value="high">High</option>
-                  </select>
+                  </Select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-[#94A3B8]">
+                  <label className="mb-1 block text-[#94A3B8] tabular-nums">
                     Animation Intensity (
                     {state.settings.faceCustomization.animationIntensity.toFixed(1)})
                   </label>
@@ -297,7 +296,7 @@ export function SettingsView({
                   />
                 </div>
               </div>
-              <label className="flex items-center gap-2 text-xs text-[#E2E8F0]">
+              <label className="flex items-center gap-2 text-xs text-[#E2E8F0] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={state.settings.faceCustomization.visualEffects}
@@ -311,49 +310,50 @@ export function SettingsView({
                   }
                   className="accent-[#38BDF8]"
                 />
-                Enable subtle WebGL face lighting & particle field
+                Enable subtle WebGL face lighting &amp; particle field
               </label>
             </div>
           )}
 
           {tab === "voice" && (
             <div className="space-y-4 text-xs">
-              <h2 className="text-base font-semibold text-[#E2E8F0]">Voice & Local Whisper STT</h2>
+              <h2 className="font-display text-base font-semibold text-[#E4E7EC]">
+                Voice &amp; Local Whisper STT
+              </h2>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-[#94A3B8]">Default Voice Mode</label>
-                  <select
+                  <Select
                     value={state.settings.voice.mode}
                     onChange={(e) =>
                       void onUpdateSettings({
                         voice: { ...state.settings.voice, mode: e.target.value as VoiceMode },
                       })
                     }
-                    className="w-full rounded-lg border border-[#262A33] bg-[#060709] px-3 py-2 text-[#E2E8F0]"
+                    className="w-full"
                   >
                     <option value="conversation">Conversation Mode</option>
                     <option value="dictation">Dictation Mode</option>
                     <option value="command">Command Mode</option>
                     <option value="creation">Creation Mode</option>
-                  </select>
+                  </Select>
                 </div>
                 <div>
                   <label className="mb-1 block text-[#94A3B8]">Wake Word</label>
-                  <input
+                  <Input
                     value={state.settings.voice.wakeWord}
                     onChange={(e) =>
                       void onUpdateSettings({
                         voice: { ...state.settings.voice, wakeWord: e.target.value },
                       })
                     }
-                    className="w-full rounded-lg border border-[#262A33] bg-[#060709] px-3 py-2 text-[#E2E8F0]"
                   />
                 </div>
                 <div>
                   <label className="mb-1 block text-[#94A3B8]">
                     whisper-cli Binary Path (optional)
                   </label>
-                  <input
+                  <Input
                     value={state.settings.voice.whisperBinaryPath}
                     placeholder="whisper-cli (auto-detected on PATH)"
                     onChange={(e) =>
@@ -361,14 +361,14 @@ export function SettingsView({
                         voice: { ...state.settings.voice, whisperBinaryPath: e.target.value },
                       })
                     }
-                    className="w-full rounded-lg border border-[#262A33] bg-[#060709] px-3 py-2 font-mono text-[#E2E8F0]"
+                    className="font-mono"
                   />
                 </div>
                 <div>
                   <label className="mb-1 block text-[#94A3B8]">
                     GGML Whisper Model File Path (.bin)
                   </label>
-                  <input
+                  <Input
                     value={state.settings.voice.whisperModelPath}
                     placeholder="/path/to/ggml-base.en.bin"
                     onChange={(e) =>
@@ -376,11 +376,11 @@ export function SettingsView({
                         voice: { ...state.settings.voice, whisperModelPath: e.target.value },
                       })
                     }
-                    className="w-full rounded-lg border border-[#262A33] bg-[#060709] px-3 py-2 font-mono text-[#E2E8F0]"
+                    className="font-mono"
                   />
                 </div>
               </div>
-              <div className="grid gap-2 sm:grid-cols-2 pt-2">
+              <div className="grid gap-2.5 sm:grid-cols-2 pt-2">
                 {(
                   [
                     ["ttsEnabled", "Speak assistant responses aloud (OS TTS)"],
@@ -389,7 +389,10 @@ export function SettingsView({
                     ["continuousListening", "Keep continuous capture active"],
                   ] as const
                 ).map(([key, label]) => (
-                  <label key={key} className="flex items-center gap-2 text-[#E2E8F0]">
+                  <label
+                    key={key}
+                    className="flex items-center gap-2 text-[#E2E8F0] cursor-pointer"
+                  >
                     <input
                       type="checkbox"
                       checked={state.settings.voice[key]}
@@ -409,9 +412,11 @@ export function SettingsView({
 
           {tab === "memory" && (
             <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <h2 className="text-base font-semibold text-[#E2E8F0]">Memory Management</h2>
-                <label className="flex items-center gap-2 text-xs text-[#E2E8F0]">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="font-display text-base font-semibold text-[#E4E7EC]">
+                  Memory Management
+                </h2>
+                <label className="flex items-center gap-2 text-xs text-[#E2E8F0] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={state.settings.memoryEnabled}
@@ -430,32 +435,28 @@ export function SettingsView({
                 }}
                 className="flex flex-wrap gap-2"
               >
-                <input
+                <Input
                   value={newMemory}
                   onChange={(e) => setNewMemory(e.target.value)}
                   placeholder="Add an approved preference, project fact, or workflow note…"
-                  className="flex-1 rounded-lg border border-[#262A33] bg-[#060709] px-3 py-2 text-xs text-[#E2E8F0]"
+                  className="flex-1"
                 />
-                <select
+                <Select
                   value={memoryCategory}
                   onChange={(e) =>
                     setMemoryCategory(
                       e.target.value as "preference" | "project" | "fact" | "workflow",
                     )
                   }
-                  className="rounded-lg border border-[#262A33] bg-[#060709] px-3 py-2 text-xs text-[#E2E8F0]"
                 >
                   <option value="preference">Preference</option>
                   <option value="project">Project</option>
                   <option value="fact">Fact</option>
                   <option value="workflow">Workflow</option>
-                </select>
-                <button
-                  type="submit"
-                  className="rounded-lg bg-[#38BDF8] px-4 py-2 text-xs font-semibold text-[#060709]"
-                >
+                </Select>
+                <Button type="submit" variant="primary">
                   Add Memory
-                </button>
+                </Button>
               </form>
 
               <div className="space-y-2">
@@ -467,29 +468,23 @@ export function SettingsView({
                       key={m.id}
                       className="flex items-center justify-between gap-3 rounded-lg border border-[#262A33] bg-[#060709] px-3 py-2 text-xs"
                     >
-                      <div className="min-w-0 flex-1">
-                        <span className="mr-2 rounded bg-[#171A20] px-1.5 py-0.5 font-mono text-[10px] text-[#38BDF8]">
-                          {m.category}
-                        </span>
-                        <span className="text-[#E2E8F0]">{m.content}</span>
+                      <div className="min-w-0 flex-1 flex items-center gap-2">
+                        <StatusTag tone="cyan">{m.category}</StatusTag>
+                        <span className="truncate text-[#E2E8F0]">{m.content}</span>
                       </div>
                       <div className="flex items-center gap-2">
-                        <button
-                          type="button"
+                        <Button
+                          size="sm"
+                          variant={m.approved ? "accent-outline" : "secondary"}
                           onClick={() => void onUpdateMemory(m.id, { approved: !m.approved })}
-                          className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] ${
-                            m.approved
-                              ? "bg-emerald-500/15 text-emerald-300"
-                              : "bg-[#171A20] text-[#94A3B8]"
-                          }`}
                         >
                           <Check className="size-3" /> {m.approved ? "Approved" : "Pending"}
-                        </button>
+                        </Button>
                         <button
                           type="button"
                           onClick={() => void onDeleteMemory(m.id)}
                           aria-label="Delete memory"
-                          className="text-red-300 hover:text-red-200"
+                          className="rounded p-1 text-red-300 hover:bg-red-500/15 hover:text-red-200"
                         >
                           <Trash2 className="size-3.5" />
                         </button>
@@ -503,10 +498,10 @@ export function SettingsView({
 
           {tab === "privacy" && (
             <div className="space-y-4 text-xs">
-              <h2 className="text-base font-semibold text-[#E2E8F0]">
-                Privacy & Background Behavior
+              <h2 className="font-display text-base font-semibold text-[#E4E7EC]">
+                Privacy &amp; Background Behavior
               </h2>
-              <label className="flex items-center justify-between rounded-lg border border-[#262A33] bg-[#060709] p-3">
+              <label className="flex items-center justify-between rounded-lg border border-[#262A33] bg-[#060709] p-3.5 cursor-pointer">
                 <div>
                   <div className="font-medium text-[#A78BFA]">Private Mode</div>
                   <div className="text-[#94A3B8]">
@@ -522,7 +517,7 @@ export function SettingsView({
                 />
               </label>
 
-              <div className="grid gap-2 sm:grid-cols-2">
+              <div className="grid gap-2.5 sm:grid-cols-2">
                 {(
                   [
                     ["launchAtStartup", "Launch ONYX at OS login"],
@@ -533,7 +528,7 @@ export function SettingsView({
                 ).map(([key, label]) => (
                   <label
                     key={key}
-                    className="flex items-center justify-between rounded-lg border border-[#262A33] bg-[#060709] p-3 text-[#E2E8F0]"
+                    className="flex items-center justify-between rounded-lg border border-[#262A33] bg-[#060709] p-3 text-[#E2E8F0] cursor-pointer"
                   >
                     <span>{label}</span>
                     <input
@@ -554,28 +549,34 @@ export function SettingsView({
 
           {tab === "shortcuts" && (
             <div className="space-y-4 text-xs">
-              <h2 className="text-base font-semibold text-[#E2E8F0]">Shortcuts & Notifications</h2>
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div className="rounded-lg border border-[#262A33] bg-[#060709] p-3">
+              <h2 className="font-display text-base font-semibold text-[#E4E7EC]">
+                Shortcuts &amp; Notifications
+              </h2>
+              <div className="grid gap-3 sm:grid-cols-4">
+                <Card variant="inset" className="p-3">
                   <div className="text-[#94A3B8]">Toggle Main Window</div>
                   <div className="mt-1 font-mono text-[#E2E8F0]">
                     {state.settings.shortcuts.toggleWindow}
                   </div>
-                </div>
-                <div className="rounded-lg border border-[#262A33] bg-[#060709] p-3">
+                </Card>
+                <Card variant="inset" className="p-3">
                   <div className="text-[#94A3B8]">Toggle Voice Capture</div>
                   <div className="mt-1 font-mono text-[#E2E8F0]">
                     {state.settings.shortcuts.toggleVoice}
                   </div>
-                </div>
-                <div className="rounded-lg border border-[#262A33] bg-[#060709] p-3">
+                </Card>
+                <Card variant="inset" className="p-3">
                   <div className="text-[#94A3B8]">Emergency Stop</div>
                   <div className="mt-1 font-mono text-red-300">
                     {state.settings.shortcuts.emergencyStop}
                   </div>
-                </div>
+                </Card>
+                <Card variant="inset" className="p-3">
+                  <div className="text-[#94A3B8]">Quick Jump Search</div>
+                  <div className="mt-1 font-mono text-[#38BDF8]">Ctrl/Cmd+K</div>
+                </Card>
               </div>
-              <label className="flex items-center gap-2 text-[#E2E8F0]">
+              <label className="flex items-center gap-2 text-[#E2E8F0] cursor-pointer">
                 <Bell className="size-4 text-[#38BDF8]" />
                 <input
                   type="checkbox"
@@ -599,25 +600,21 @@ export function SettingsView({
             <div className="space-y-6 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-base font-semibold text-[#E2E8F0]">
-                    Backup & Recovery Centre
+                  <h2 className="font-display text-base font-semibold text-[#E4E7EC]">
+                    Backup &amp; Recovery Centre
                   </h2>
                   <p className="text-[#94A3B8]">
                     Create local JSON snapshots or restore soft-deleted conversations and Creator
                     Studio projects.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => void onCreateBackup()}
-                  className="rounded-lg bg-[#38BDF8] px-3.5 py-2 font-semibold text-[#060709]"
-                >
+                <Button variant="primary" onClick={() => void onCreateBackup()}>
                   Create Manual Backup
-                </button>
+                </Button>
               </div>
 
               <div className="space-y-2">
-                <h3 className="font-semibold text-[#E2E8F0]">Saved Backups</h3>
+                <h3 className="font-display font-semibold text-[#E4E7EC]">Saved Backups</h3>
                 {backups.length === 0 ? (
                   <p className="text-[#94A3B8]">No backups created yet.</p>
                 ) : (
@@ -628,39 +625,13 @@ export function SettingsView({
                     >
                       <div>
                         <div className="font-mono text-[#E2E8F0]">{b.fileName}</div>
-                        <div className="text-[#64748B]">
+                        <div className="text-[#64748B] tabular-nums">
                           {new Date(b.createdAt).toLocaleString()}
                         </div>
                       </div>
-                      {confirmRestorePath === b.filePath ? (
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setConfirmRestorePath(null);
-                              void onRestoreBackup(b.filePath);
-                            }}
-                            className="rounded bg-amber-500 px-2.5 py-1 font-semibold text-[#060709]"
-                          >
-                            Confirm Restore
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmRestorePath(null)}
-                            className="text-[#94A3B8]"
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setConfirmRestorePath(b.filePath)}
-                          className="inline-flex items-center gap-1 rounded border border-[#262A33] px-2.5 py-1 text-[#E2E8F0] hover:border-[#38BDF8]/60"
-                        >
-                          <ArchiveRestore className="size-3.5" /> Restore
-                        </button>
-                      )}
+                      <Button size="sm" onClick={() => setConfirmRestorePath(b.filePath)}>
+                        <ArchiveRestore className="size-3.5" /> Restore
+                      </Button>
                     </div>
                   ))
                 )}
@@ -668,7 +639,9 @@ export function SettingsView({
 
               <div className="grid gap-4 md:grid-cols-2">
                 <div className="space-y-2">
-                  <h3 className="font-semibold text-[#E2E8F0]">Deleted Conversations</h3>
+                  <h3 className="font-display font-semibold text-[#E4E7EC]">
+                    Deleted Conversations
+                  </h3>
                   {deletedConversations.length === 0 ? (
                     <p className="text-[#94A3B8]">Recovery bin empty.</p>
                   ) : (
@@ -688,7 +661,7 @@ export function SettingsView({
                           </button>
                           <button
                             type="button"
-                            onClick={() => void onPurgeConversation(c.id)}
+                            onClick={() => setConfirmPurgeConvId(c.id)}
                             className="text-red-300 hover:underline"
                           >
                             Purge
@@ -700,7 +673,7 @@ export function SettingsView({
                 </div>
 
                 <div className="space-y-2">
-                  <h3 className="font-semibold text-[#E2E8F0]">Deleted Projects</h3>
+                  <h3 className="font-display font-semibold text-[#E4E7EC]">Deleted Projects</h3>
                   {deletedProjects.length === 0 ? (
                     <p className="text-[#94A3B8]">No deleted projects.</p>
                   ) : (
@@ -727,19 +700,19 @@ export function SettingsView({
 
           {tab === "updates" && (
             <div className="space-y-5 text-xs">
-              <h2 className="text-base font-semibold text-[#E2E8F0]">
-                Desktop Updates & Developer
+              <h2 className="font-display text-base font-semibold text-[#E4E7EC]">
+                Desktop Updates &amp; Developer
               </h2>
-              <div className="rounded-lg border border-[#262A33] bg-[#060709] p-4 space-y-3">
+              <Card variant="inset" className="p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
+                  <div className="space-y-1">
                     <div className="font-medium text-[#E2E8F0]">
                       Installed Version:{" "}
                       <span className="font-mono">{updateState?.currentVersion ?? "1.0.0"}</span>
                     </div>
-                    <div className="text-[#94A3B8]">
-                      Channel:{" "}
-                      <select
+                    <div className="flex items-center gap-2 text-[#94A3B8]">
+                      <span>Channel:</span>
+                      <Select
                         value={state.settings.updates.channel}
                         onChange={(e) =>
                           void onUpdateSettings({
@@ -749,26 +722,22 @@ export function SettingsView({
                             },
                           })
                         }
-                        className="ml-1 rounded border border-[#262A33] bg-[#0F1014] px-2 py-0.5 text-[#E2E8F0]"
+                        className="py-1"
                       >
                         <option value="stable">Stable</option>
                         <option value="beta">Beta</option>
-                      </select>
+                      </Select>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => void onCheckUpdates()}
-                    className="rounded-lg bg-[#38BDF8] px-3.5 py-2 font-semibold text-[#060709]"
-                  >
+                  <Button variant="primary" onClick={() => void onCheckUpdates()}>
                     Check GitHub Releases
-                  </button>
+                  </Button>
                 </div>
 
                 {updateState && (
                   <div className="border-t border-[#262A33] pt-3 space-y-1.5">
                     <div>
-                      Status: <span className="font-mono text-[#38BDF8]">{updateState.status}</span>
+                      Status: <StatusTag tone="cyan">{updateState.status}</StatusTag>
                       {updateState.latestVersion && ` · Latest: ${updateState.latestVersion}`}
                     </div>
                     {updateState.releaseNotes && (
@@ -786,9 +755,9 @@ export function SettingsView({
                     )}
                   </div>
                 )}
-              </div>
+              </Card>
 
-              <label className="flex items-center gap-2 text-[#E2E8F0]">
+              <label className="flex items-center gap-2 text-[#E2E8F0] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={state.settings.developerMode}
@@ -799,40 +768,57 @@ export function SettingsView({
               </label>
 
               <div className="border-t border-[#262A33] pt-4">
-                {confirmReset ? (
-                  <div className="flex items-center gap-3">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setConfirmReset(false);
-                        void onResetSettings();
-                      }}
-                      className="inline-flex items-center gap-1 rounded-lg bg-red-500 px-3 py-1.5 font-semibold text-white"
-                    >
-                      Confirm Reset to Defaults
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmReset(false)}
-                      className="text-[#94A3B8]"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmReset(true)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/40 px-3 py-1.5 text-red-300 hover:bg-red-500/10"
-                  >
-                    <RotateCcw className="size-3.5" /> Reset All Settings to Defaults
-                  </button>
-                )}
+                <Button variant="danger" onClick={() => setConfirmReset(true)}>
+                  <RotateCcw className="size-3.5" /> Reset All Settings to Defaults
+                </Button>
               </div>
             </div>
           )}
-        </div>
+        </Card>
       </div>
+
+      <ConfirmDialog
+        open={confirmRestorePath !== null}
+        title="Restore workspace from backup?"
+        description="Restoring replaces current settings, conversations, memories, and knowledge items with the selected snapshot."
+        confirmLabel="Restore Backup"
+        tone="warning"
+        onCancel={() => setConfirmRestorePath(null)}
+        onConfirm={() => {
+          if (!confirmRestorePath) return;
+          const filePath = confirmRestorePath;
+          setConfirmRestorePath(null);
+          void onRestoreBackup(filePath);
+        }}
+      />
+
+      <ConfirmDialog
+        open={confirmPurgeConvId !== null}
+        title="Permanently delete conversation?"
+        description="This permanently erases the conversation from disk and cannot be undone."
+        confirmLabel="Purge Forever"
+        tone="danger"
+        onCancel={() => setConfirmPurgeConvId(null)}
+        onConfirm={() => {
+          if (!confirmPurgeConvId) return;
+          const id = confirmPurgeConvId;
+          setConfirmPurgeConvId(null);
+          void onPurgeConversation(id);
+        }}
+      />
+
+      <ConfirmDialog
+        open={confirmReset}
+        title="Reset all settings to defaults?"
+        description="This resets voice, appearance, operating mode, and profile settings back to factory defaults."
+        confirmLabel="Reset Settings"
+        tone="danger"
+        onCancel={() => setConfirmReset(false)}
+        onConfirm={() => {
+          setConfirmReset(false);
+          void onResetSettings();
+        }}
+      />
     </div>
   );
 }
