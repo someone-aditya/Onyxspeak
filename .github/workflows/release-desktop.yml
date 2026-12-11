@@ -26,6 +26,11 @@ jobs:
         with:
           node-version: "22"
 
+      # The desktop renderer reuses DigitalHumanFace from the root website source.
+      # Install root dependencies so imports from ../src can resolve in CI.
+      - name: Install shared website dependencies
+        run: npm install --no-audit --no-fund
+
       - name: Install desktop dependencies
         working-directory: desktop
         env:
@@ -50,6 +55,11 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+
+      # The desktop renderer reuses DigitalHumanFace from the root website source.
+      # Install root dependencies so imports from ../src can resolve in CI.
+      - name: Install shared website dependencies
+        run: npm install --no-audit --no-fund
 
       - name: Install desktop dependencies
         working-directory: desktop
@@ -83,6 +93,11 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+
+      # The desktop renderer reuses DigitalHumanFace from the root website source.
+      # Install root dependencies so imports from ../src can resolve in CI.
+      - name: Install shared website dependencies
+        run: npm install --no-audit --no-fund
 
       - name: Install desktop dependencies
         working-directory: desktop
