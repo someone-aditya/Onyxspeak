@@ -254,4 +254,78 @@ describe("SecretVault & AI Providers", () => {
     expect(runtimes.lmstudio.models[0]?.id).toBe("qwen2.5-7b-instruct");
     expect(runtimes.ollama.connected).toBe(false);
   });
+
+  it("sends Gemini API key in x-goog-api-key header (not URL) and scrubs 401 errors", async () => {
+    const dir = makeTempDir();
+    const backend = new OnyxBackend(dir, mockCryptoAvailable);
+    const secret = "AIzaSecretDemoKeyValue987";
+    backend.saveProviderApiKey("gemini", secret);
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ error: { message: `Invalid key ${secret}` } }), {
+        status: 401,
+        statusText: "Unauthorized",
+      }),
+    );
+
+    const res = await backend.providers.testProvider("gemini");
+    expect(res.ok).toBe(false);
+    expect(res.message).toContain("authentication failed");
+    expect(res.message).not.toContain(secret);
+
+    const [calledUrl, calledInit] = fetchSpy.mock.calls[0]!;
+    expect(String(calledUrl)).not.toContain(secret);
+    expect(String(calledUrl)).not.toContain("key=");
+    expect((calledInit?.headers as Record<string, string>)?.["x-goog-api-key"]).toBe(secret);
+  });
+
+  it("preserves partial streamed tokens cleanly on emergencyStop without creating a failure bubble", async () => {
+    const dir = makeTempDir();
+    const backend = new OnyxBackend(dir, mockCryptoAvailable);
+    backend.saveProviderApiKey("gemini", "test-gemini-key");
+
+    const encoder = new TextEncoder();
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_input, init) => {
+      const signal = init?.signal as AbortSignal | undefined;
+      const stream = new ReadableStream({
+        start(controller) {
+          controller.enqueue(
+            encoder.encode(
+              'data: {"candidates":[{"content":{"parts":[{"text":"Partial "}]}}]}\n\n',
+            ),
+          );
+          if (signal) {
+            signal.addEventListener("abort", () => {
+              controller.error(new DOMException("The operation was aborted", "AbortError"));
+            });
+          }
+        },
+      });
+      return new Response(stream, {
+        status: 200,
+        headers: { "Content-Type": "text/event-stream" },
+      });
+    });
+
+    const conv = backend.createConversation("Stop Test");
+    const tokens: string[] = [];
+    const pending = backend.sendChatMessage({
+      conversationId: conv.id,
+      prompt: "Stream until stopped",
+      onToken: (delta) => {
+        tokens.push(delta);
+        backend.emergencyStop();
+      },
+    });
+
+    const result = await pending;
+    expect(result.stopped).toBe(true);
+    expect(tokens.join("")).toBe("Partial ");
+
+    const savedConv = backend.getState().conversations.find((c) => c.id === conv.id)!;
+    const lastMsg = savedConv.messages[savedConv.messages.length - 1]!;
+    expect(lastMsg.error).toBeUndefined();
+    expect(lastMsg.content).toContain("Partial");
+    expect(lastMsg.content).toContain("[Stopped by user]");
+  });
 });

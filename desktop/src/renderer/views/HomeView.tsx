@@ -36,6 +36,7 @@ interface HomeViewProps {
   voiceStatus: VoiceEngineStatus | null;
   faceState: FaceState;
   speechAmplitude: number;
+  isSending?: boolean;
   onNavigate: (section: NavSectionId) => void;
   onOpenConversation: (id: string) => void;
   onQuickPrompt: (prompt: string) => void;
@@ -50,6 +51,7 @@ export function HomeView({
   voiceStatus,
   faceState,
   speechAmplitude,
+  isSending = false,
   onNavigate,
   onOpenConversation,
   onQuickPrompt,
@@ -68,7 +70,7 @@ export function HomeView({
   const submitQuick = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = prompt.trim();
-    if (!trimmed) return;
+    if (!trimmed || isSending) return;
     setPrompt("");
     onQuickPrompt(trimmed);
   };
@@ -132,9 +134,9 @@ export function HomeView({
                 placeholder="Ask ONYX, start a project, or run a command..."
                 className="flex-1 py-2.5 text-sm"
               />
-              <Button type="submit" variant="primary" size="lg">
+              <Button type="submit" variant="primary" size="lg" disabled={isSending}>
                 <Send className="size-4" />
-                Send
+                {isSending ? "Sending…" : "Send"}
               </Button>
             </form>
           </div>

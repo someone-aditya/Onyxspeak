@@ -11,6 +11,63 @@ interface GithubReleaseApi {
   prerelease?: boolean;
 }
 
+export interface ParsedSemVer {
+  major: number;
+  minor: number;
+  patch: number;
+  prerelease: Array<string | number>;
+}
+
+export function parseSemVer(version: string): ParsedSemVer | null {
+  const cleaned = version.trim().replace(/^v/i, "");
+  const match = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(cleaned);
+  if (!match) return null;
+  const prerelease = match[4]
+    ? match[4].split(".").map((part) => (/^\d+$/.test(part) ? Number(part) : part))
+    : [];
+  return {
+    major: Number(match[1]),
+    minor: Number(match[2]),
+    patch: Number(match[3]),
+    prerelease,
+  };
+}
+
+export function compareSemVer(a: string, b: string): number {
+  const pa = parseSemVer(a);
+  const pb = parseSemVer(b);
+  if (!pa || !pb) {
+    return a.localeCompare(b);
+  }
+  if (pa.major !== pb.major) return pa.major > pb.major ? 1 : -1;
+  if (pa.minor !== pb.minor) return pa.minor > pb.minor ? 1 : -1;
+  if (pa.patch !== pb.patch) return pa.patch > pb.patch ? 1 : -1;
+
+  if (pa.prerelease.length === 0 && pb.prerelease.length === 0) return 0;
+  if (pa.prerelease.length === 0) return 1;
+  if (pb.prerelease.length === 0) return -1;
+
+  const len = Math.max(pa.prerelease.length, pb.prerelease.length);
+  for (let i = 0; i < len; i += 1) {
+    const idA = pa.prerelease[i];
+    const idB = pb.prerelease[i];
+    if (idA === undefined) return -1;
+    if (idB === undefined) return 1;
+    if (idA === idB) continue;
+    if (typeof idA === "number" && typeof idB === "number") {
+      return idA > idB ? 1 : -1;
+    }
+    if (typeof idA === "number") return -1;
+    if (typeof idB === "number") return 1;
+    return idA > idB ? 1 : -1;
+  }
+  return 0;
+}
+
+export function isNewerVersion(candidate: string, current: string): boolean {
+  return compareSemVer(candidate, current) > 0;
+}
+
 export class UpdateManager {
   private state: UpdateState;
 
@@ -54,12 +111,12 @@ export class UpdateManager {
         return this.getState();
       }
 
-      const cleanTag = latest.tag_name.replace(/^v/, "");
-      const isNewer = cleanTag !== this.state.currentVersion;
+      const cleanTag = latest.tag_name.replace(/^v/i, "");
+      const hasUpdate = isNewerVersion(cleanTag, this.state.currentVersion);
       this.state = {
         ...this.state,
         latestVersion: cleanTag,
-        status: isNewer ? "available" : "up-to-date",
+        status: hasUpdate ? "available" : "up-to-date",
         releaseNotes: latest.body?.trim() || "No release notes provided.",
         releaseUrl: latest.html_url ?? `https://github.com/${REPO}/releases`,
       };

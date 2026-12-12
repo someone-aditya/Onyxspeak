@@ -22,6 +22,24 @@ function inferOpenAiPricing(raw: OpenAiModelRaw, providerId: ProviderId): ModelI
   return "unknown";
 }
 
+function formatOpenAiError(
+  providerName: string,
+  status: number,
+  errText: string,
+  statusText: string,
+): string {
+  if (status === 401 || status === 403) {
+    return `${providerName} authentication failed (${status}). Check your API key in AI Models & Providers.`;
+  }
+  if (status === 404) {
+    return `${providerName} endpoint or model not found (404). Verify the model ID and base URL.`;
+  }
+  if (status === 429) {
+    return `${providerName} rate limit or quota exceeded (429). Wait briefly and try again.`;
+  }
+  return `${providerName} error (${status}): ${errText.trim().slice(0, 220) || statusText || "Request failed"}`;
+}
+
 export class OpenAiCompatAdapter implements AiProviderAdapter {
   readonly id: ProviderId;
 
@@ -34,9 +52,20 @@ export class OpenAiCompatAdapter implements AiProviderAdapter {
     const headers: Record<string, string> = { Accept: "application/json" };
     if (apiKey) headers["Authorization"] = `Bearer ${apiKey}`;
 
-    const res = await fetch(`${base}/models`, { headers });
+    let res: Response;
+    try {
+      res = await fetch(`${base}/models`, { headers, signal: AbortSignal.timeout(12000) });
+    } catch (err) {
+      if (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")) {
+        throw new Error(`${config.name} connection timed out after 12 seconds.`);
+      }
+      throw new Error(
+        err instanceof Error ? err.message : `Unable to reach ${config.name} endpoint.`,
+      );
+    }
     if (!res.ok) {
-      throw new Error(`${config.name} models request failed (${res.status}).`);
+      const errText = await res.text().catch(() => "");
+      throw new Error(formatOpenAiError(config.name, res.status, errText, res.statusText));
     }
     const payload = (await res.json()) as { data?: OpenAiModelRaw[] };
     const rows = Array.isArray(payload.data) ? payload.data : [];
@@ -135,9 +164,7 @@ export class OpenAiCompatAdapter implements AiProviderAdapter {
 
     if (!res.ok || !res.body) {
       const errText = await res.text().catch(() => "");
-      throw new Error(
-        `${options.config.name} error (${res.status}): ${errText.slice(0, 240) || res.statusText}`,
-      );
+      throw new Error(formatOpenAiError(options.config.name, res.status, errText, res.statusText));
     }
 
     const reader = res.body.getReader();

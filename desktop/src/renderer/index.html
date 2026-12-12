@@ -16,7 +16,83 @@
     />
   </head>
   <body class="bg-[#060709] text-[#E2E8F0] antialiased">
-    <div id="root"></div>
+    <div id="root">
+      <div
+        id="onyx-boot-placeholder"
+        style="
+          display: flex;
+          min-height: 100vh;
+          width: 100vw;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          gap: 14px;
+          background: #060709;
+          color: #e2e8f0;
+          font-family:
+            system-ui,
+            -apple-system,
+            sans-serif;
+          padding: 24px;
+          box-sizing: border-box;
+        "
+      >
+        <div style="font-size: 18px; font-weight: 700; letter-spacing: 0.24em; color: #38bdf8">
+          ONYX
+        </div>
+        <div id="onyx-boot-status" style="font-size: 12px; color: #94a3b8">
+          Starting ONYX Desktop interface…
+        </div>
+        <div
+          id="onyx-boot-fallback"
+          style="
+            display: none;
+            max-width: 520px;
+            margin-top: 8px;
+            padding: 14px 16px;
+            border-radius: 12px;
+            border: 1px solid rgba(239, 68, 68, 0.35);
+            background: #0f1014;
+            color: #fca5a5;
+            font-size: 12px;
+            line-height: 1.5;
+            text-align: center;
+          "
+        ></div>
+      </div>
+    </div>
+    <noscript>
+      <div style="padding: 24px; color: #fca5a5; font-family: system-ui, sans-serif">
+        ONYX Desktop requires JavaScript enabled inside Electron to start.
+      </div>
+    </noscript>
+    <script>
+      window.__onyxBootErrors = [];
+      window.addEventListener("error", function (e) {
+        window.__onyxBootErrors.push(e && e.message ? e.message : "Script initialization error");
+      });
+      window.addEventListener("unhandledrejection", function (e) {
+        var r = e && e.reason;
+        window.__onyxBootErrors.push(r && r.message ? r.message : String(r || "Promise rejection"));
+      });
+      window.setTimeout(function () {
+        var placeholder = document.getElementById("onyx-boot-placeholder");
+        if (!placeholder) return;
+        var status = document.getElementById("onyx-boot-status");
+        var fallback = document.getElementById("onyx-boot-fallback");
+        if (status) {
+          status.textContent = "ONYX renderer did not finish mounting.";
+          status.style.color = "#f87171";
+        }
+        if (fallback) {
+          var errs = window.__onyxBootErrors || [];
+          fallback.textContent = errs.length
+            ? "Startup error: " + errs[0]
+            : "The desktop renderer bundle failed to initialize. Reload or reinstall ONYX Desktop.";
+          fallback.style.display = "block";
+        }
+      }, 6000);
+    </script>
     <script type="module" src="./main.tsx"></script>
   </body>
 </html>

@@ -241,6 +241,7 @@ export class OnyxBackend {
       })),
     ];
 
+    let partialText = "";
     try {
       const execResult = await this.providers.executeChat({
         messages: apiMessages,
@@ -249,7 +250,10 @@ export class OnyxBackend {
         ...(params.requiredCapabilities
           ? { requiredCapabilities: params.requiredCapabilities }
           : {}),
-        onToken: (delta) => params.onToken(delta),
+        onToken: (delta) => {
+          partialText += delta;
+          params.onToken(delta);
+        },
       });
 
       this.db.update((draft) => {
@@ -267,8 +271,40 @@ export class OnyxBackend {
         c.updatedAt = new Date().toISOString();
       });
 
-      return execResult;
+      return { ...execResult, stopped: false };
     } catch (err) {
+      const isAbort =
+        err instanceof Error && (err.name === "AbortError" || /\baborted\b/i.test(err.message));
+
+      if (isAbort) {
+        if (partialText.trim().length > 0) {
+          this.db.update((draft) => {
+            const c = draft.conversations.find((x) => x.id === params.conversationId);
+            if (!c) return;
+            c.messages.push({
+              id: crypto.randomUUID(),
+              role: "assistant",
+              content: `${partialText.trimEnd()}\n\n[Stopped by user]`,
+              createdAt: new Date().toISOString(),
+              modeUsed: snap.settings.operatingMode,
+            });
+            c.updatedAt = new Date().toISOString();
+          });
+        }
+        return {
+          requestId: "stopped",
+          route: {
+            allowed: true,
+            reason: "Response stopped by user.",
+            providerId: null,
+            modelId: null,
+            modeApplied: snap.settings.operatingMode,
+          },
+          fullText: partialText,
+          stopped: true,
+        };
+      }
+
       const errorMessage = err instanceof Error ? err.message : "AI request failed.";
       this.db.update((draft) => {
         const c = draft.conversations.find((x) => x.id === params.conversationId);
@@ -327,6 +363,7 @@ export class OnyxBackend {
   }
 
   emergencyStop() {
+    this.providers.abortAll();
     this.voice.stopSpeaking();
     this.mission.emergencyStopAll();
   }

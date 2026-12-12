@@ -59,16 +59,28 @@ export class BackupService {
   }
 
   restoreBackup(filePath: string): void {
-    const raw = fs.readFileSync(filePath, "utf-8");
+    const allowedDir = path.resolve(this.db.backupDir);
+    const resolved = path.resolve(filePath);
+    if (!resolved.startsWith(allowedDir + path.sep) || !resolved.endsWith(".json")) {
+      throw new Error("Invalid backup path: backups must reside inside the ONYX backups folder.");
+    }
+    const raw = fs.readFileSync(resolved, "utf-8");
     const parsed = JSON.parse(raw) as OnyxDatabaseSchema;
-    if (!parsed || typeof parsed !== "object" || typeof parsed.version !== "number") {
+    if (
+      !parsed ||
+      typeof parsed !== "object" ||
+      typeof parsed.version !== "number" ||
+      !Array.isArray(parsed.conversations) ||
+      !parsed.settings ||
+      typeof parsed.settings !== "object"
+    ) {
       throw new Error("Invalid ONYX backup file format.");
     }
     this.db.replaceAllForRestore(parsed);
     this.db.appendAudit({
       actor: "BackupService",
       action: "restore_backup",
-      target: path.basename(filePath),
+      target: path.basename(resolved),
       approved: true,
       result: "success",
     });

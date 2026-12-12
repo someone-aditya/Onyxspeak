@@ -1,4 +1,3 @@
-
 name: Build and Release ONYX Desktop (Windows & macOS)
 
 on:
@@ -9,21 +8,21 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Release tag to publish (e.g. v1.0.0-alpha.1)"
-        required: false
-        default: ""
+        description: "Release tag matching desktop/package.json (e.g. v1.0.0-alpha.1)"
+        required: true
+        type: string
 
 permissions:
   contents: write
 
 jobs:
-  # --------------------------------------------------
-  # 1. TEST DESKTOP APPLICATION
-  # --------------------------------------------------
-  test-desktop:
-    name: Test Desktop
+  verify-desktop:
+    name: Verify Version, Tests, and Renderer Safety
     runs-on: ubuntu-latest
-
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.semver.outputs.version }}
+      prerelease: ${{ steps.semver.outputs.prerelease }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -32,36 +31,55 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
 
-      - name: Install shared website dependencies
-        run: npm install --legacy-peer-deps --no-audit --no-fund --prefer-online
+      - name: Resolve target release tag
+        id: meta
+        shell: bash
+        run: |
+          TAG="${{ inputs.release_tag || github.ref_name }}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          if gh release view "${TAG}" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            echo "Release ${TAG} already exists on ${{ github.repository }}. Refusing to overwrite."
+            exit 1
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
 
       - name: Install desktop dependencies
         working-directory: desktop
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
+
+      - name: Verify SemVer & tag match
+        id: semver
+        working-directory: desktop
+        run: node scripts/sync-version.mjs --tag "${{ steps.meta.outputs.tag }}"
 
       - name: Typecheck desktop
         working-directory: desktop
         run: npm run typecheck
 
-      - name: Run desktop tests
+      - name: Run desktop unit tests
         working-directory: desktop
         run: npm run test
 
-      - name: Build desktop bundle
+      - name: Build desktop renderer & main bundles
         working-directory: desktop
         run: npm run build
 
-  # --------------------------------------------------
-  # 2. BUILD WINDOWS INSTALLER
-  # --------------------------------------------------
-  build-windows:
-    name: Build Windows Installer
-    needs: test-desktop
-    runs-on: windows-latest
+      - name: Scan renderer bundle for Node.js leaks & missing resources
+        working-directory: desktop
+        run: npm run verify:bundle
 
+  build-windows:
+    name: Build Windows Installer (x64 NSIS)
+    needs: verify-desktop
+    runs-on: windows-latest
+    outputs:
+      signed: ${{ steps.signcheck.outputs.signed }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -70,17 +88,50 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-
-      - name: Install shared website dependencies
-        run: npm install --legacy-peer-deps --no-audit --no-fund --prefer-online
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
 
       - name: Install desktop dependencies
         working-directory: desktop
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
-      - name: Build Windows NSIS installer
+      - name: Package Windows NSIS installer
         working-directory: desktop
+        env:
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
         run: npm run pack:win
+
+      - name: Verify Windows installer, PE header, ASAR, and SHA-256
+        working-directory: desktop
+        run: npm run verify:win
+
+      - name: Smoke-test packaged ONYX.exe startup
+        working-directory: desktop
+        shell: pwsh
+        run: |
+          $exe = Join-Path $PWD "release\win-unpacked\ONYX.exe"
+          $tmpData = Join-Path $env:RUNNER_TEMP "onyx-smoke-win"
+          $env:ONYX_USER_DATA_DIR = $tmpData
+          $proc = Start-Process -FilePath $exe -ArgumentList "--smoke-test" -PassThru -Wait
+          if ($proc.ExitCode -ne 0) {
+            Write-Error "Packaged ONYX.exe --smoke-test exited with code $($proc.ExitCode)"
+            exit $proc.ExitCode
+          }
+
+      - name: Check Windows Authenticode signature status
+        id: signcheck
+        working-directory: desktop
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem "release\ONYX-Setup-*-win-x64.exe" | Select-Object -First 1
+          $sig = Get-AuthenticodeSignature $installer.FullName
+          if ($sig.Status -eq "Valid") {
+            echo "signed=true" >> $env:GITHUB_OUTPUT
+          } else {
+            echo "signed=false" >> $env:GITHUB_OUTPUT
+            Write-Host "Windows Authenticode status: $($sig.Status) (unsigned build)"
+          }
 
       - name: Upload Windows installer artifacts
         uses: actions/upload-artifact@v4
@@ -88,18 +139,24 @@ jobs:
           name: onyx-windows-installers
           if-no-files-found: error
           path: |
-            desktop/release/*.exe
+            desktop/release/ONYX-Setup-*-win-x64.exe
+            desktop/release/ONYX-Setup-*-win-x64.exe.sha256
             desktop/release/*.blockmap
             desktop/release/latest.yml
 
-  # --------------------------------------------------
-  # 3. BUILD MACOS INSTALLERS
-  # --------------------------------------------------
   build-macos:
-    name: Build macOS Installers
-    needs: test-desktop
+    name: Build macOS Installer (${{ matrix.arch }})
+    needs: verify-desktop
     runs-on: macos-latest
-
+    strategy:
+      fail-fast: true
+      matrix:
+        arch:
+          - arm64
+          - x64
+    outputs:
+      signed_arm64: ${{ matrix.arch == 'arm64' && steps.signcheck.outputs.signed || '' }}
+      signed_x64: ${{ matrix.arch == 'x64' && steps.signcheck.outputs.signed || '' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -108,65 +165,143 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-
-      - name: Install shared website dependencies
-        run: npm install --legacy-peer-deps --no-audit --no-fund --prefer-online
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
 
       - name: Install desktop dependencies
         working-directory: desktop
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
-      - name: Build macOS DMG installers
+      - name: Package macOS DMG & ZIP (${{ matrix.arch }})
         working-directory: desktop
-        run: npm run pack:mac
+        env:
+          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: npm run pack:mac:${{ matrix.arch }}
 
-      - name: Upload macOS installer artifacts
+      - name: Verify macOS DMG, Mach-O architecture, Info.plist, and ASAR (${{ matrix.arch }})
+        working-directory: desktop
+        run: npm run verify:mac:${{ matrix.arch }}
+
+      - name: Smoke-test packaged ONYX.app startup (arm64 on Apple Silicon runner)
+        if: matrix.arch == 'arm64'
+        working-directory: desktop
+        shell: bash
+        run: |
+          set -euo pipefail
+          ONYX_USER_DATA_DIR="${RUNNER_TEMP}/onyx-smoke-mac" \
+            "release/mac-arm64/ONYX.app/Contents/MacOS/ONYX" --smoke-test
+
+      - name: Check macOS code signing & notarization status
+        id: signcheck
+        working-directory: desktop
+        shell: bash
+        run: |
+          set -euo pipefail
+          DMG_FILE=$(ls release/ONYX-*-mac-${{ matrix.arch }}.dmg | head -n 1)
+          APP_DIR="release/mac-${{ matrix.arch }}/ONYX.app"
+          if [ "${{ matrix.arch }}" = "x64" ] && [ -d "release/mac/ONYX.app" ]; then
+            APP_DIR="release/mac/ONYX.app"
+          fi
+          if codesign -dv --verbose=2 "$APP_DIR" 2>&1 | grep -q "Authority=Developer ID Application" && xcrun stapler validate "$DMG_FILE" >/dev/null 2>&1; then
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "macOS ${{ matrix.arch }} build is unsigned/ad-hoc or unnotarized."
+          fi
+
+      - name: Upload macOS ${{ matrix.arch }} artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: onyx-macos-installers
+          name: onyx-macos-${{ matrix.arch }}-installers
           if-no-files-found: error
           path: |
-            desktop/release/*.dmg
-            desktop/release/*.zip
+            desktop/release/ONYX-*-mac-${{ matrix.arch }}.dmg
+            desktop/release/ONYX-*-mac-${{ matrix.arch }}.dmg.sha256
+            desktop/release/ONYX-*-mac-${{ matrix.arch }}.zip
             desktop/release/*.blockmap
             desktop/release/latest-mac.yml
 
-  # --------------------------------------------------
-  # 4. PUBLISH GITHUB RELEASE
-  # --------------------------------------------------
   publish-release:
     name: Publish ONYX Release
     needs:
+      - verify-desktop
       - build-windows
       - build-macos
-
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
-
     runs-on: ubuntu-latest
-
     steps:
-      - name: Download Windows installers
+      - name: Download Windows artifacts
         uses: actions/download-artifact@v4
         with:
           name: onyx-windows-installers
-          path: release-assets/windows
+          path: release-assets
 
-      - name: Download macOS installers
+      - name: Download macOS arm64 artifacts
         uses: actions/download-artifact@v4
         with:
-          name: onyx-macos-installers
-          path: release-assets/macos
+          name: onyx-macos-arm64-installers
+          path: release-assets/mac-arm64
+
+      - name: Download macOS x64 artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: onyx-macos-x64-installers
+          path: release-assets/mac-x64
+
+      - name: Prepare combined checksums & verify mandatory installers
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-final
+          mv release-assets/*.exe release-assets/*.sha256 release-assets/*.blockmap release-assets/latest.yml release-final/
+          mv release-assets/mac-arm64/*.dmg release-assets/mac-arm64/*.sha256 release-assets/mac-arm64/*.zip release-final/
+          mv release-assets/mac-x64/*.dmg release-assets/mac-x64/*.sha256 release-assets/mac-x64/*.zip release-final/
+
+          # Verify mandatory installers exist and are non-empty
+          WIN_EXE=$(ls release-final/ONYX-Setup-*-win-x64.exe)
+          MAC_ARM=$(ls release-final/ONYX-*-mac-arm64.dmg)
+          MAC_X64=$(ls release-final/ONYX-*-mac-x64.dmg)
+          test -s "$WIN_EXE"
+          test -s "$MAC_ARM"
+          test -s "$MAC_X64"
+
+          cat release-final/*.sha256 > release-final/SHA256SUMS.txt
+
+          cat <<EOF > release-notes.md
+          ## ONYX Desktop ${{ needs.verify-desktop.outputs.tag }}
+
+          ### Installers Included
+          - **Windows (x64):** \`$(basename "$WIN_EXE")\`
+          - **macOS (Apple Silicon / arm64):** \`$(basename "$MAC_ARM")\`
+          - **macOS (Intel / x64):** \`$(basename "$MAC_X64")\`
+          - **Checksums:** \`SHA256SUMS.txt\`
+
+          ### Signing Status
+          - Windows Authenticode Signed: \`${{ needs.build-windows.outputs.signed }}\`
+          - Unsigned builds may trigger Windows SmartScreen (**More info -> Run anyway**) or macOS Gatekeeper (**Right-click -> Open**).
+          EOF
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           repository: ${{ github.repository }}
-          tag_name: ${{ inputs.release_tag || github.ref_name }}
+          tag_name: ${{ needs.verify-desktop.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          name: ONYX ${{ inputs.release_tag || github.ref_name }}
-          prerelease: true
+          name: ONYX ${{ needs.verify-desktop.outputs.tag }}
+          prerelease: ${{ needs.verify-desktop.outputs.prerelease == 'true' }}
+          body_path: release-notes.md
           generate_release_notes: true
           fail_on_unmatched_files: true
           files: |
-            release-assets/windows/*
-            release-assets/macos/*
+            release-final/ONYX-Setup-*-win-x64.exe
+            release-final/ONYX-*-mac-arm64.dmg
+            release-final/ONYX-*-mac-x64.dmg
+            release-final/ONYX-*-mac-arm64.zip
+            release-final/ONYX-*-mac-x64.zip
+            release-final/SHA256SUMS.txt
+            release-final/*.sha256
+            release-final/*.blockmap
+            release-final/latest.yml

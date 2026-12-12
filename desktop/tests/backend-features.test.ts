@@ -127,6 +127,10 @@ describe("ONYX Desktop Backend Core Workflows", () => {
     backend.backup.restoreBackup(backup.filePath);
     expect(backend.knowledge.list()).toHaveLength(1);
 
+    expect(() => backend.backup.restoreBackup(path.join(dir, "..", "outside.json"))).toThrow(
+      /Invalid backup path/i,
+    );
+
     const metrics = backend.systemMonitor.sample(dir);
     expect(metrics.cpuCores).toBeGreaterThan(0);
     expect(metrics.ramTotalBytes).toBeGreaterThan(0);

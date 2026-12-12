@@ -14,8 +14,15 @@
     "dev:renderer": "vite --port 5173",
     "start": "npm run build && electron .",
     "test": "vitest run",
-    "pack:win": "npm run build && electron-builder --win nsis --config electron-builder.yml --publish never",
-    "pack:mac": "npm run build && electron-builder --mac dmg --config electron-builder.yml --publish never"
+    "version:check": "node scripts/sync-version.mjs --check",
+    "verify:bundle": "node scripts/verify-installer.mjs bundle",
+    "verify:win": "node scripts/verify-installer.mjs win",
+    "verify:mac:arm64": "node scripts/verify-installer.mjs mac arm64",
+    "verify:mac:x64": "node scripts/verify-installer.mjs mac x64",
+    "pack:win": "npm run build && npm run verify:bundle && electron-builder --win nsis --x64 --config electron-builder.yml --publish never",
+    "pack:mac": "npm run build && npm run verify:bundle && electron-builder --mac dmg zip --arm64 --x64 --config electron-builder.yml --publish never",
+    "pack:mac:arm64": "npm run build && npm run verify:bundle && electron-builder --mac dmg zip --arm64 --config electron-builder.yml --publish never",
+    "pack:mac:x64": "npm run build && npm run verify:bundle && electron-builder --mac dmg zip --x64 --config electron-builder.yml --publish never"
   },
   "dependencies": {
     "electron-updater": "^6.6.2",

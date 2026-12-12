@@ -54,15 +54,59 @@ function toGeminiContents(messages: ProviderChatMessage[]) {
   };
 }
 
+function scrubKey(text: string, apiKey: string | null | undefined): string {
+  let cleaned = text.replace(/([?&]key=)[^&\s]+/gi, "$1[REDACTED]");
+  if (apiKey && apiKey.length >= 6) {
+    cleaned = cleaned.split(apiKey).join("[REDACTED]");
+  }
+  return cleaned;
+}
+
+function formatGeminiError(
+  status: number,
+  errText: string,
+  statusText: string,
+  apiKey?: string | null,
+): string {
+  if (status === 401 || status === 403) {
+    return `Gemini authentication failed (${status}). Check that your Gemini API key is valid and enabled.`;
+  }
+  if (status === 404) {
+    return "Gemini model or endpoint not found (404). Verify the selected model ID.";
+  }
+  if (status === 429) {
+    return "Gemini rate limit or quota exceeded (429). Wait a moment and retry, or switch models.";
+  }
+  const detail = scrubKey(errText, apiKey).trim().slice(0, 220) || statusText || "Request failed";
+  return `Gemini error (${status}): ${detail}`;
+}
+
 export class GeminiAdapter implements AiProviderAdapter {
   readonly id = "gemini" as const;
 
   async listModels(config: ProviderConfig, apiKey: string | null): Promise<ModelInfo[]> {
     if (!apiKey) return [];
     const base = config.endpoint.replace(/\/$/, "");
-    const res = await fetch(`${base}/models?key=${encodeURIComponent(apiKey)}`);
+    let res: Response;
+    try {
+      res = await fetch(`${base}/models`, {
+        headers: {
+          Accept: "application/json",
+          "x-goog-api-key": apiKey,
+        },
+        signal: AbortSignal.timeout(12000),
+      });
+    } catch (err) {
+      if (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")) {
+        throw new Error("Gemini connection timed out after 12 seconds.");
+      }
+      throw new Error(
+        scrubKey(err instanceof Error ? err.message : "Network error reaching Gemini.", apiKey),
+      );
+    }
     if (!res.ok) {
-      throw new Error(`Gemini models request failed (${res.status}).`);
+      const errText = await res.text().catch(() => "");
+      throw new Error(formatGeminiError(res.status, errText, res.statusText, apiKey));
     }
     const data = (await res.json()) as { models?: GeminiModelRaw[] };
     const rawModels = Array.isArray(data.models) ? data.models : [];
@@ -116,7 +160,7 @@ export class GeminiAdapter implements AiProviderAdapter {
     } catch (err) {
       return {
         ok: false,
-        message: err instanceof Error ? err.message : "Gemini connection failed.",
+        message: scrubKey(err instanceof Error ? err.message : "Gemini connection failed.", apiKey),
         models: [],
         latencyMs: Date.now() - start,
       };
@@ -132,10 +176,13 @@ export class GeminiAdapter implements AiProviderAdapter {
     const { systemInstruction, contents } = toGeminiContents(options.messages);
 
     const res = await fetch(
-      `${base}/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(options.apiKey)}`,
+      `${base}/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`,
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": options.apiKey,
+        },
         body: JSON.stringify({
           ...(systemInstruction ? { systemInstruction } : {}),
           contents,
@@ -146,9 +193,7 @@ export class GeminiAdapter implements AiProviderAdapter {
 
     if (!res.ok || !res.body) {
       const errText = await res.text().catch(() => "");
-      throw new Error(
-        `Gemini API error (${res.status}): ${errText.slice(0, 240) || res.statusText}`,
-      );
+      throw new Error(formatGeminiError(res.status, errText, res.statusText, options.apiKey));
     }
 
     const reader = res.body.getReader();

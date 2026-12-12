@@ -108,11 +108,13 @@ export function App() {
   const [faceState, setFaceState] = useState<FaceState>("idle");
   const [speechAmplitude, setSpeechAmplitude] = useState(0);
   const [lastError, setLastError] = useState<string | null>(null);
+  const [initError, setInitError] = useState<string | null>(null);
 
   const micStreamRef = useRef<MediaStream | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const recordedChunksRef = useRef<Float32Array[]>([]);
   const rafRef = useRef<number | null>(null);
+  const stopRequestedRef = useRef(false);
 
   const pushToast = useCallback((tone: ToastItem["tone"], title: string, detail?: string) => {
     const id = crypto.randomUUID();
@@ -123,36 +125,49 @@ export function App() {
   }, []);
 
   const refreshAll = useCallback(async () => {
-    const bridge = getBridge();
-    const [nextState, nextVoice, nextMetrics, nextUpdates, nextBackups, nextCatalog, nextDisk] =
-      await Promise.all([
-        bridge.getState(),
-        bridge.voiceStatus(),
-        bridge.systemMetrics(),
-        bridge.getUpdateState(),
-        bridge.listBackups(),
-        bridge.getOllamaCatalog(),
-        bridge.getDiskSpace(),
-      ]);
-    const typedState = nextState as DesktopAppState;
-    setState(typedState);
-    setVoiceStatus(nextVoice);
-    setMetrics(nextMetrics);
-    setUpdateState(nextUpdates);
-    setBackups(nextBackups);
-    setOllamaCatalog(nextCatalog as OllamaCatalogEntry[]);
-    setDiskSpace(nextDisk);
+    try {
+      const bridge = getBridge();
+      const [nextState, nextVoice, nextMetrics, nextUpdates, nextBackups, nextCatalog, nextDisk] =
+        await Promise.all([
+          bridge.getState(),
+          bridge.voiceStatus(),
+          bridge.systemMetrics(),
+          bridge.getUpdateState(),
+          bridge.listBackups(),
+          bridge.getOllamaCatalog(),
+          bridge.getDiskSpace(),
+        ]);
+      const typedState = nextState as DesktopAppState;
+      setInitError(null);
+      setState(typedState);
+      setVoiceStatus(nextVoice);
+      setMetrics(nextMetrics);
+      setUpdateState(nextUpdates);
+      setBackups(nextBackups);
+      setOllamaCatalog(nextCatalog as OllamaCatalogEntry[]);
+      setDiskSpace(nextDisk);
 
-    setActiveConversationId((prev) => {
-      const active = typedState.conversations.filter((c) => !c.deletedAt);
-      if (prev && active.some((c) => c.id === prev)) return prev;
-      return active[0]?.id ?? null;
-    });
+      setActiveConversationId((prev) => {
+        const active = typedState.conversations.filter((c) => !c.deletedAt);
+        if (prev && active.some((c) => c.id === prev)) return prev;
+        return active[0]?.id ?? null;
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to connect to ONYX Desktop backend.";
+      console.error("[ONYX Bootstrap Failed]", err);
+      setInitError(msg);
+    }
   }, []);
 
   useEffect(() => {
     void refreshAll();
-    const bridge = getBridge();
+    let bridge: ReturnType<typeof getBridge>;
+    try {
+      bridge = getBridge();
+    } catch (err) {
+      setInitError(err instanceof Error ? err.message : "ONYX IPC bridge unavailable.");
+      return;
+    }
     const offToken = bridge.onChatToken(({ conversationId, delta }) => {
       setFaceState("speaking");
       setStreamingByConversation((prev) => ({
@@ -214,6 +229,7 @@ export function App() {
       }
 
       setLastError(null);
+      stopRequestedRef.current = false;
       setIsSending(true);
       setFaceState("thinking");
       setStreamingByConversation((prev) => ({ ...prev, [convId!]: "" }));
@@ -227,11 +243,11 @@ export function App() {
           overrideModelId: options?.overrideModelId,
         });
         setState(res.state);
-        setStreamingByConversation((prev) => {
-          const next = { ...prev };
-          delete next[convId!];
-          return next;
-        });
+        if (res.stopped || stopRequestedRef.current) {
+          setFaceState("idle");
+          pushToast("info", "Response stopped");
+          return;
+        }
         if (state?.settings.voice.ttsEnabled && res.fullText) {
           setFaceState("speaking");
           await bridge.voiceSpeak(res.fullText);
@@ -239,13 +255,24 @@ export function App() {
         setFaceState("happy");
         window.setTimeout(() => setFaceState("idle"), 1500);
       } catch (err) {
-        const msg = err instanceof Error ? err.message : "Failed to send message.";
-        setLastError(msg);
-        setFaceState("error");
-        pushToast("error", "Request did not complete", msg);
-        const refreshed = await bridge.getState();
-        setState(refreshed);
+        if (stopRequestedRef.current) {
+          setFaceState("idle");
+          pushToast("info", "Response stopped");
+        } else {
+          const msg = err instanceof Error ? err.message : "Failed to send message.";
+          setLastError(msg);
+          setFaceState("error");
+          pushToast("error", "Request did not complete", msg);
+        }
+        const refreshed = await bridge.getState().catch(() => null);
+        if (refreshed) setState(refreshed);
       } finally {
+        stopRequestedRef.current = false;
+        setStreamingByConversation((prev) => {
+          const next = { ...prev };
+          delete next[convId!];
+          return next;
+        });
         setIsSending(false);
       }
     },
@@ -354,6 +381,45 @@ export function App() {
       setFaceState("error");
     }
   };
+
+  if (initError) {
+    return (
+      <div className="flex h-screen w-screen items-center justify-center bg-[#060709] p-6 text-[#E2E8F0]">
+        <div className="w-full max-w-lg space-y-4 rounded-2xl border border-red-500/35 bg-[#0F1014] p-6 shadow-2xl">
+          <div className="flex items-center gap-3">
+            <OnyxLogo size={24} accentColor="#EF4444" />
+            <div>
+              <div className="font-mono text-[11px] uppercase tracking-widest text-red-400">
+                Initialization Error
+              </div>
+              <h1 className="font-display text-base font-semibold text-[#E4E7EC]">
+                Unable to Connect to ONYX Desktop Backend
+              </h1>
+            </div>
+          </div>
+          <p className="rounded-lg border border-red-500/30 bg-[#060709] p-3 font-mono text-xs text-red-300">
+            {initError}
+          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => void refreshAll()}
+              className="rounded-lg bg-[#38BDF8] px-4 py-2 text-xs font-semibold text-[#060709] hover:bg-[#38BDF8]/90"
+            >
+              Retry Connection
+            </button>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="rounded-lg border border-[#262A33] bg-[#171A20] px-4 py-2 text-xs text-[#E2E8F0] hover:border-[#38BDF8]/50"
+            >
+              Reload Window
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (!state) {
     return (
@@ -515,12 +581,14 @@ export function App() {
                     voiceStatus={voiceStatus}
                     faceState={faceState}
                     speechAmplitude={speechAmplitude}
+                    isSending={isSending}
                     onNavigate={setActiveNav}
                     onOpenConversation={(id) => {
                       setActiveConversationId(id);
                       setActiveNav("assistant");
                     }}
                     onQuickPrompt={async (prompt) => {
+                      if (isSending) return;
                       let convId: string | undefined = activeConversationId ?? undefined;
                       if (!convId) {
                         const conv = await bridge.createConversation(prompt.slice(0, 40));
@@ -561,12 +629,13 @@ export function App() {
                     onRefreshState={setState}
                     onSelectConversation={setActiveConversationId}
                     onSendPrompt={handleSendPrompt}
-                    onStopGeneration={() =>
-                      void bridge.stopGeneration().then(() => {
+                    onStopGeneration={() => {
+                      stopRequestedRef.current = true;
+                      setFaceState("idle");
+                      void bridge.stopGeneration().finally(() => {
                         setIsSending(false);
-                        setFaceState("idle");
-                      })
-                    }
+                      });
+                    }}
                     onToggleMic={() => void handleToggleMic()}
                     onNavigateCommand={(section) => {
                       if (VALID_SECTIONS.has(section as NavSectionId)) {

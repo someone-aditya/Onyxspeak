@@ -22,7 +22,7 @@ import type {
   VoiceEngineStatus,
   VoiceMode,
 } from "../../../../shared/types";
-import { applyDictationUtterance, parseVoiceCommand } from "../../services/voice/voice-service";
+import { applyDictationUtterance, parseVoiceCommand } from "../../../../shared/voice-commands";
 import { ConfirmDialog } from "../components/ui/ConfirmDialog";
 import {
   Button,
@@ -89,7 +89,10 @@ export function AssistantView({
   const [renameValue, setRenameValue] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [composerNotice, setComposerNotice] = useState<{
+    tone: "warning" | "info" | "success" | "error";
+    text: string;
+  } | null>(null);
 
   const feedEndRef = useRef<HTMLDivElement | null>(null);
 
@@ -106,8 +109,11 @@ export function AssistantView({
   const cachedModels = state.cachedModels[state.settings.activeProviderId] ?? [];
 
   useEffect(() => {
-    feedEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [activeConv?.messages.length, streamingText]);
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    feedEndRef.current?.scrollIntoView({ behavior: prefersReducedMotion ? "auto" : "smooth" });
+  }, [activeConv?.messages.length, streamingText, isGenerating]);
 
   const handleCopy = (id: string, content: string) => {
     void getBridge().copyClipboard(content);
@@ -117,17 +123,25 @@ export function AssistantView({
   };
 
   const handleNewChat = async () => {
-    const conv = await getBridge().createConversation("New conversation");
-    const next = (await getBridge().getState()) as DesktopAppState;
-    onRefreshState(next);
-    onSelectConversation(conv.id);
+    try {
+      const conv = await getBridge().createConversation("New conversation");
+      const next = (await getBridge().getState()) as DesktopAppState;
+      onRefreshState(next);
+      onSelectConversation(conv.id);
+    } catch (err) {
+      onNotify?.(
+        "error",
+        "Could not create conversation",
+        err instanceof Error ? err.message : undefined,
+      );
+    }
   };
 
   const handleSend = async (e?: React.FormEvent) => {
     e?.preventDefault();
     const trimmed = input.trim();
     if (!trimmed || isGenerating) return;
-    setErrorBanner(null);
+    setComposerNotice(null);
 
     if (voiceMode === "command") {
       const cmd = parseVoiceCommand(trimmed);
@@ -155,14 +169,22 @@ export function AssistantView({
     }
 
     if (voiceMode === "creation") {
-      const project = await getBridge().createProject(trimmed.slice(0, 40), "website", trimmed);
-      const next = (await getBridge().getState()) as DesktopAppState;
-      onRefreshState(next);
-      setInput("");
-      onNotify?.("success", "Creator Studio workspace scaffolded", project.name);
-      setErrorBanner(
-        `Created Creator Studio workspace "${project.name}". Open Creator Studio to edit and export.`,
-      );
+      try {
+        const project = await getBridge().createProject(trimmed.slice(0, 40), "website", trimmed);
+        const next = (await getBridge().getState()) as DesktopAppState;
+        onRefreshState(next);
+        setInput("");
+        onNotify?.("success", "Creator Studio workspace scaffolded", project.name);
+        setComposerNotice({
+          tone: "success",
+          text: `Created Creator Studio workspace "${project.name}". Open Creator Studio to edit and export.`,
+        });
+      } catch (err) {
+        setComposerNotice({
+          tone: "error",
+          text: err instanceof Error ? err.message : "Could not scaffold Creator Studio workspace.",
+        });
+      }
       return;
     }
 
@@ -176,7 +198,10 @@ export function AssistantView({
       });
     } catch (err) {
       setInput(trimmed);
-      setErrorBanner(err instanceof Error ? err.message : "Failed to send prompt.");
+      setComposerNotice({
+        tone: "warning",
+        text: err instanceof Error ? err.message : "Failed to send prompt.",
+      });
     }
   };
 
@@ -264,12 +289,20 @@ export function AssistantView({
                     className="flex flex-1 gap-1"
                     onSubmit={async (e) => {
                       e.preventDefault();
-                      const next = (await getBridge().renameConversation(
-                        c.id,
-                        renameValue,
-                      )) as DesktopAppState;
-                      onRefreshState(next);
-                      setRenamingId(null);
+                      try {
+                        const next = (await getBridge().renameConversation(
+                          c.id,
+                          renameValue,
+                        )) as DesktopAppState;
+                        onRefreshState(next);
+                        setRenamingId(null);
+                      } catch (err) {
+                        onNotify?.(
+                          "error",
+                          "Could not rename conversation",
+                          err instanceof Error ? err.message : undefined,
+                        );
+                      }
                     }}
                   >
                     <input
@@ -475,15 +508,17 @@ export function AssistantView({
         ) : (
           <>
             <div className="flex-1 space-y-4 overflow-y-auto p-5">
-              {(!activeConv || activeConv.messages.length === 0) && !streamingText && (
-                <div className="mx-auto max-w-xl pt-8">
-                  <EmptyState
-                    icon={<Bot className="size-5" />}
-                    title="Start a conversation with ONYX"
-                    description={`Active routing: ${state.settings.operatingMode.toUpperCase()} · Provider: ${state.providers[state.settings.activeProviderId]?.name ?? state.settings.activeProviderId}`}
-                  />
-                </div>
-              )}
+              {(!activeConv || activeConv.messages.length === 0) &&
+                !streamingText &&
+                !isGenerating && (
+                  <div className="mx-auto max-w-xl pt-8">
+                    <EmptyState
+                      icon={<Bot className="size-5" />}
+                      title="Start a conversation with ONYX"
+                      description={`Active routing: ${state.settings.operatingMode.toUpperCase()} · Provider: ${state.providers[state.settings.activeProviderId]?.name ?? state.settings.activeProviderId}`}
+                    />
+                  </div>
+                )}
 
               {activeConv?.messages.map((m, idx) => (
                 <div
@@ -558,6 +593,19 @@ export function AssistantView({
                 </div>
               ))}
 
+              {isGenerating && !streamingText && (
+                <div className="mx-auto max-w-3xl rounded-xl border border-[#38BDF8]/30 bg-[#0F1014] p-4 text-sm">
+                  <div className="flex items-center justify-between gap-2 font-mono text-[11px] uppercase text-[#38BDF8]">
+                    <span>ONYX · Thinking…</span>
+                    <span className="text-[#94A3B8]">
+                      {state.settings.operatingMode === "offline"
+                        ? "Local runtime"
+                        : state.providers[state.settings.activeProviderId]?.name}
+                    </span>
+                  </div>
+                </div>
+              )}
+
               {streamingText && (
                 <div className="mx-auto max-w-3xl rounded-xl border border-[#38BDF8]/40 bg-[#0F1014] p-4 text-sm">
                   <div className="mb-1.5 flex items-center gap-2 font-mono text-[11px] uppercase text-[#38BDF8]">
@@ -572,10 +620,10 @@ export function AssistantView({
             </div>
 
             <div className="border-t border-[#262A33] bg-[#0F1014] p-4">
-              {errorBanner && (
+              {composerNotice && (
                 <div className="mx-auto mb-2 max-w-3xl">
-                  <InlineAlert tone="warning" onDismiss={() => setErrorBanner(null)}>
-                    {errorBanner}
+                  <InlineAlert tone={composerNotice.tone} onDismiss={() => setComposerNotice(null)}>
+                    {composerNotice.text}
                   </InlineAlert>
                 </div>
               )}

@@ -8,10 +8,31 @@ export default defineConfig({
   base: "./",
   plugins: [react(), tailwindcss()],
   resolve: {
-    alias: {
-      "@shared": path.resolve(__dirname, "../shared"),
-      "@desktop": path.resolve(__dirname, "src"),
-    },
+    dedupe: ["react", "react-dom", "three", "lucide-react"],
+    alias: [
+      { find: "@shared", replacement: path.resolve(__dirname, "../shared") },
+      { find: "@desktop", replacement: path.resolve(__dirname, "src") },
+      { find: /^react$/, replacement: path.resolve(__dirname, "node_modules/react") },
+      {
+        find: /^react\/jsx-runtime$/,
+        replacement: path.resolve(__dirname, "node_modules/react/jsx-runtime"),
+      },
+      {
+        find: /^react\/jsx-dev-runtime$/,
+        replacement: path.resolve(__dirname, "node_modules/react/jsx-dev-runtime"),
+      },
+      { find: /^react-dom$/, replacement: path.resolve(__dirname, "node_modules/react-dom") },
+      {
+        find: /^react-dom\/client$/,
+        replacement: path.resolve(__dirname, "node_modules/react-dom/client"),
+      },
+      { find: /^three$/, replacement: path.resolve(__dirname, "node_modules/three") },
+      {
+        find: /^three\/addons\/(.+)$/,
+        replacement: path.resolve(__dirname, "node_modules/three/examples/jsm/$1"),
+      },
+      { find: /^lucide-react$/, replacement: path.resolve(__dirname, "node_modules/lucide-react") },
+    ],
   },
   build: {
     outDir: path.resolve(__dirname, "dist"),

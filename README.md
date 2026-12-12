@@ -48,8 +48,27 @@ npm run start
 - **LM Studio:** Install from [https://lmstudio.ai/](https://lmstudio.ai/), load a model, and start the local server (`http://127.0.0.1:1234`).
 - **Offline Speech-to-Text (`whisper.cpp`):** Install `whisper-cli` (from `whisper.cpp`) and download a GGML `.bin` model, then set both paths in **Settings -> Voice & Whisper**.
 
-### Packaging Windows & macOS Installers
+### Packaging & Releasing Windows (`.exe`) and macOS (`.dmg`) Installers
 
-Installers are built natively on GitHub Actions (`windows-latest` for `.exe` NSIS and `macos-latest` for `.dmg` `arm64`/`x64`) whenever a `v*` tag is pushed or `workflow_dispatch` is triggered.
+Installers are built natively in GitHub Actions (`.github/workflows/release-desktop.yml`) on `windows-latest` (`x64` NSIS) and `macos-latest` (`arm64` + `x64` DMG & ZIP) whenever a `v*` tag matching `desktop/package.json` is pushed or `workflow_dispatch` is triggered.
 
-- **macOS Gatekeeper Note:** Unsigned macOS `.dmg` builds require right-click -> **Open** (or configuring Apple Developer signing secrets `MAC_CSC_LINK`, `MAC_CSC_KEY_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` in GitHub repository secrets for full notarization).
+```sh
+cd desktop
+npm ci
+npm run version:check
+npm run typecheck
+npm run test
+npm run build
+npm run verify:bundle   # Verifies built HTML, main/preload JS, icons, and zero Node leaks in renderer
+```
+
+On native Windows or macOS hosts:
+
+- **Windows:** `npm run pack:win` then `npm run verify:win` (outputs `desktop/release/ONYX-Setup-<version>-win-x64.exe`)
+- **macOS (Apple Silicon + Intel):** `npm run pack:mac:arm64` / `npm run pack:mac:x64` and `npm run verify:mac:arm64` / `npm run verify:mac:x64`
+
+#### Optional Code-Signing & Notarization Secrets
+
+- **Windows Authenticode:** `WIN_CSC_LINK` (base64 `.pfx`) and `WIN_CSC_KEY_PASSWORD`
+- **macOS Signing & Notarization:** `MAC_CSC_LINK` (base64 Developer ID `.p12`), `MAC_CSC_KEY_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`
+- Unsigned builds are marked clearly in release notes and require Windows SmartScreen (**More info -> Run anyway**) or macOS Gatekeeper (**Right-click -> Open**).

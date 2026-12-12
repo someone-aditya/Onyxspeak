@@ -186,33 +186,59 @@ export const DigitalHumanFace: React.FC<DigitalHumanFaceProps> = ({
     const container = canvasMountRef.current;
     if (!container) return;
 
-    // 1. Detect software WebGL renderer string per Three.js skill requirements
+    setWebglFallback(null);
+
+    // 1. Acquire a real WebGL context on the target canvas BEFORE instantiating THREE.WebGLRenderer.
+    // Reusing the validated context avoids double-allocation failures and suppresses Three.js
+    // console error spam when drivers lack WebGL support (e.g. headless/EGL failures).
+    const renderCanvas = document.createElement("canvas");
+    const attrPresets: WebGLContextAttributes[] = [
+      { alpha: true, antialias: true, powerPreference: "high-performance" },
+      { alpha: true, antialias: false, powerPreference: "default" },
+      { alpha: true, antialias: false, failIfMajorPerformanceCaveat: false },
+    ];
+
+    let gl: WebGL2RenderingContext | WebGLRenderingContext | null = null;
+    for (const attrs of attrPresets) {
+      try {
+        gl =
+          (renderCanvas.getContext("webgl2", attrs) as WebGL2RenderingContext | null) ||
+          (renderCanvas.getContext("webgl", attrs) as WebGLRenderingContext | null) ||
+          (renderCanvas.getContext("experimental-webgl", attrs) as WebGLRenderingContext | null);
+        if (gl && !gl.isContextLost()) {
+          break;
+        }
+        gl = null;
+      } catch {
+        gl = null;
+      }
+    }
+
+    if (!gl) {
+      setWebglFallback(
+        "Hardware WebGL acceleration unavailable — rendering precision 2D vector presence.",
+      );
+      return;
+    }
+
     let isSoftwareGl = false;
     try {
-      const probeCanvas = document.createElement("canvas");
-      const gl = probeCanvas.getContext("webgl2") || probeCanvas.getContext("webgl");
-      if (!gl) {
-        setWebglFallback(
-          "Hardware WebGL acceleration unavailable — rendering precision 2D vector presence.",
-        );
-        return;
-      }
       const ext = gl.getExtension("WEBGL_debug_renderer_info");
       const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
-      const gpu = String(gl.getParameter(param));
-      gl.getExtension("WEBGL_lose_context")?.loseContext();
+      const gpu = String(gl.getParameter(param) ?? "");
       isSoftwareGl = /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
     } catch {
-      setWebglFallback("WebGL context blocked — rendering 2D vector fallback.");
-      return;
+      isSoftwareGl = false;
     }
 
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
+        canvas: renderCanvas,
+        context: gl,
         antialias: !isSoftwareGl,
         alpha: true,
-        powerPreference: "high-performance",
+        powerPreference: isSoftwareGl ? "default" : "high-performance",
       });
     } catch {
       setWebglFallback("Unable to initialize WebGLRenderer — fallback mode active.");
@@ -249,10 +275,15 @@ export const DigitalHumanFace: React.FC<DigitalHumanFaceProps> = ({
     camera.position.set(0, 0.05, 4.1);
     camera.lookAt(0, 0.02, 0);
 
-    const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    const envTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
-    scene.environment = envTarget.texture;
-    pmremGenerator.dispose();
+    let envTarget: THREE.WebGLRenderTarget | null = null;
+    try {
+      const pmremGenerator = new THREE.PMREMGenerator(renderer);
+      envTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
+      scene.environment = envTarget.texture;
+      pmremGenerator.dispose();
+    } catch {
+      envTarget = null;
+    }
 
     const hemiLight = new THREE.HemisphereLight(0xe2e8f0, 0x0f172a, 0.85);
     scene.add(hemiLight);
@@ -514,10 +545,21 @@ export const DigitalHumanFace: React.FC<DigitalHumanFaceProps> = ({
     });
     resizeObserver.observe(container);
 
-    // Animation & Kinematics Loop (with strict software-WebGL fenceSync pacing)
+    // Animation & Kinematics Loop (with visibility pause, reduced-motion, and software-WebGL fenceSync)
     const clock = new THREE.Clock();
     let frameId = 0;
     let disposed = false;
+    const motionMedia =
+      typeof window.matchMedia === "function"
+        ? window.matchMedia("(prefers-reduced-motion: reduce)")
+        : null;
+    let reducedMotion = Boolean(motionMedia?.matches);
+    const handleMotionChange = (ev: MediaQueryListEvent) => {
+      reducedMotion = ev.matches;
+    };
+    motionMedia?.addEventListener?.("change", handleMotionChange);
+
+    let pageHidden = typeof document !== "undefined" ? document.hidden : false;
 
     let smoothedJaw = 0;
     let smoothedSmile = 0;
@@ -550,14 +592,23 @@ export const DigitalHumanFace: React.FC<DigitalHumanFaceProps> = ({
       }
     }
 
+    function scheduleNextFrame() {
+      if (disposed || pageHidden) return;
+      if (isSoftwareGl) {
+        afterDraw(tick);
+      } else {
+        frameId = requestAnimationFrame(tick);
+      }
+    }
+
     function tick() {
-      if (disposed) return;
+      if (disposed || pageHidden) return;
       const dt = Math.min(clock.getDelta(), 0.1);
       const elapsed = clock.getElapsedTime();
 
       const activeState = stateRef.current;
       const cfg = customRef.current;
-      const intensity = cfg.animationIntensity;
+      const intensity = reducedMotion ? 0 : cfg.animationIntensity;
 
       // Determine state-driven color & expression targets
       _targetFaceColor.set(cfg.faceColor);
@@ -691,24 +742,35 @@ export const DigitalHumanFace: React.FC<DigitalHumanFaceProps> = ({
       const haloSpeed = activeState === "thinking" || activeState === "executing" ? 0.65 : 0.14;
       haloPoints.rotation.y += dt * haloSpeed * intensity;
       haloMat.opacity = activeState === "thinking" || activeState === "executing" ? 0.68 : 0.26;
-      outerRing.rotation.z += dt * (activeState === "executing" ? 0.9 : 0.2);
-      innerRing.rotation.z -= dt * 0.15;
+      outerRing.rotation.z +=
+        dt * (activeState === "executing" ? 0.9 : 0.2) * (reducedMotion ? 0 : 1);
+      innerRing.rotation.z -= dt * 0.15 * (reducedMotion ? 0 : 1);
 
       renderer.render(scene, camera);
-
-      if (isSoftwareGl) {
-        afterDraw(tick);
-      } else {
-        frameId = requestAnimationFrame(tick);
-      }
+      scheduleNextFrame();
     }
 
-    tick();
+    const handleVisibilityChange = () => {
+      pageHidden = document.hidden;
+      cancelAnimationFrame(frameId);
+      clearTimeout(frameId);
+      if (!pageHidden && !disposed) {
+        clock.getDelta();
+        tick();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    if (!pageHidden) {
+      tick();
+    }
 
     return () => {
       disposed = true;
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      motionMedia?.removeEventListener?.("change", handleMotionChange);
       window.removeEventListener("pointermove", handlePointerMove);
       resizeObserver.disconnect();
       renderer.domElement.removeEventListener("webglcontextlost", onContextLost);
@@ -728,7 +790,7 @@ export const DigitalHumanFace: React.FC<DigitalHumanFaceProps> = ({
       haloMat.dispose();
       shadowPlaneGeo.dispose();
       shadowPlaneMat.dispose();
-      envTarget.dispose();
+      envTarget?.dispose();
       renderer.dispose();
     };
   }, [customization.particleDensity]);
