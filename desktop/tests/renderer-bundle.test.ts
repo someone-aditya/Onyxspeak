@@ -43,6 +43,11 @@ describe("Electron renderer browser-safety isolation", () => {
         ) {
           violations.push(`${path.relative(RENDERER_ROOT, file)}:${i + 1}: ${line.trim()}`);
         }
+        if (/\/src\/(?:components|routes|lib)\//.test(line)) {
+          violations.push(
+            `${path.relative(RENDERER_ROOT, file)}:${i + 1}: cross-project import (${line.trim()})`,
+          );
+        }
       }
     }
 

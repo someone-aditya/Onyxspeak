@@ -9,6 +9,7 @@
     "noEmit": true,
     "skipLibCheck": true,
     "noUncheckedIndexedAccess": true,
+    "typeRoots": ["./node_modules/@types"],
     "paths": {
       "@shared/*": ["../shared/*"],
       "@desktop/*": ["./src/*"]
