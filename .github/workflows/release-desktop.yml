@@ -97,10 +97,15 @@ jobs:
 
       - name: Package Windows NSIS installer
         working-directory: desktop
-        env:
-          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
-          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
-        run: npm run pack:win
+        shell: pwsh
+        run: |
+          if ("${{ secrets.WIN_CSC_LINK }}" -ne "") {
+            $env:WIN_CSC_LINK = "${{ secrets.WIN_CSC_LINK }}"
+            if ("${{ secrets.WIN_CSC_KEY_PASSWORD }}" -ne "") {
+              $env:WIN_CSC_KEY_PASSWORD = "${{ secrets.WIN_CSC_KEY_PASSWORD }}"
+            }
+          }
+          npm run pack:win
 
       - name: Verify Windows installer, PE header, ASAR, and SHA-256
         working-directory: desktop
@@ -149,7 +154,7 @@ jobs:
     needs: verify-desktop
     runs-on: macos-latest
     strategy:
-      fail-fast: true
+      fail-fast: false
       matrix:
         arch:
           - arm64
@@ -174,13 +179,19 @@ jobs:
 
       - name: Package macOS DMG & ZIP (${{ matrix.arch }})
         working-directory: desktop
-        env:
-          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: npm run pack:mac:${{ matrix.arch }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "${{ secrets.MAC_CSC_LINK }}" ]; then
+            export CSC_LINK="${{ secrets.MAC_CSC_LINK }}"
+            [ -n "${{ secrets.MAC_CSC_KEY_PASSWORD }}" ] && export CSC_KEY_PASSWORD="${{ secrets.MAC_CSC_KEY_PASSWORD }}"
+            [ -n "${{ secrets.APPLE_ID }}" ] && export APPLE_ID="${{ secrets.APPLE_ID }}"
+            [ -n "${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}" ] && export APPLE_APP_SPECIFIC_PASSWORD="${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}"
+            [ -n "${{ secrets.APPLE_TEAM_ID }}" ] && export APPLE_TEAM_ID="${{ secrets.APPLE_TEAM_ID }}"
+          else
+            export CSC_IDENTITY_AUTO_DISCOVERY="false"
+          fi
+          npm run pack:mac:${{ matrix.arch }}
 
       - name: Verify macOS DMG, Mach-O architecture, Info.plist, and ASAR (${{ matrix.arch }})
         working-directory: desktop

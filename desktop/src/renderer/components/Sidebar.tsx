@@ -12,6 +12,8 @@ import {
   Settings,
   ShieldAlert,
   Wand2,
+  Wifi,
+  WifiOff,
 } from "lucide-react";
 import type { NavSectionId, OperatingMode } from "../../../../shared/types";
 import { OnyxLogo } from "./ui/OnyxLogo";
@@ -62,12 +64,21 @@ export function Sidebar({
     >
       <div className="flex h-14 items-center justify-between border-b border-[#262A33] px-3.5">
         {!collapsed ? (
-          <div className="flex items-center gap-2.5">
-            <OnyxLogo size={20} accentColor={accentColor} />
-            <span className="font-display text-sm font-bold tracking-[0.22em] text-[#E4E7EC]">
-              ONYX
-            </span>
-          </div>
+          <button
+            type="button"
+            onClick={() => onSelect("home")}
+            className="flex items-center gap-2.5 text-left focus-visible:outline-none"
+          >
+            <OnyxLogo size={22} accentColor={accentColor} />
+            <div>
+              <div className="font-display text-sm font-bold leading-none tracking-[0.24em] text-[#E4E7EC]">
+                ONYX
+              </div>
+              <div className="mt-1 font-mono text-[9px] tracking-[0.18em] text-[#64748B] uppercase">
+                Desktop Core
+              </div>
+            </div>
+          </button>
         ) : (
           <button
             type="button"
@@ -83,9 +94,9 @@ export function Sidebar({
             type="button"
             onClick={onToggleCollapse}
             aria-label="Collapse sidebar"
-            className="rounded-md border border-[#262A33] p-1.5 text-[#94A3B8] transition-colors hover:border-[#38BDF8]/60 hover:text-[#E2E8F0]"
+            className="rounded-md border border-[#262A33] bg-[#060709] p-1.5 text-[#94A3B8] transition-colors hover:border-[#38BDF8]/60 hover:text-[#E2E8F0]"
           >
-            <ChevronLeft className="size-4" />
+            <ChevronLeft className="size-3.5" />
           </button>
         )}
       </div>
@@ -96,9 +107,9 @@ export function Sidebar({
             type="button"
             onClick={onToggleCollapse}
             aria-label="Expand sidebar"
-            className="rounded-md border border-[#262A33] p-1.5 text-[#94A3B8] transition-colors hover:border-[#38BDF8]/60 hover:text-[#E2E8F0]"
+            className="rounded-md border border-[#262A33] bg-[#060709] p-1.5 text-[#94A3B8] transition-colors hover:border-[#38BDF8]/60 hover:text-[#E2E8F0]"
           >
-            <ChevronRight className="size-4" />
+            <ChevronRight className="size-3.5" />
           </button>
         </div>
       )}
@@ -113,14 +124,22 @@ export function Sidebar({
               onClick={() => onSelect(id)}
               aria-current={isActive ? "page" : undefined}
               title={collapsed ? label : undefined}
-              className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-xs font-medium whitespace-nowrap transition-colors ${
+              className={`relative flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-xs font-medium whitespace-nowrap transition-colors ${
                 isActive
                   ? privateMode
-                    ? "bg-[#171225] text-[#E4E7EC] ring-1 ring-[#A78BFA]/50"
-                    : "bg-[#171A20] text-[#E4E7EC] ring-1 ring-[#38BDF8]/45"
+                    ? "bg-[#171225] text-[#E4E7EC] ring-1 ring-[#A78BFA]/45"
+                    : "bg-[#171A20] text-[#E4E7EC] ring-1 ring-[#38BDF8]/40 onyx-surface-edge"
                   : "text-[#94A3B8] hover:bg-[#171A20]/60 hover:text-[#E2E8F0]"
               }`}
             >
+              {isActive && (
+                <span
+                  aria-hidden="true"
+                  className={`absolute top-2 bottom-2 left-0 w-[3px] rounded-r ${
+                    privateMode ? "bg-[#A78BFA]" : "bg-[#38BDF8]"
+                  }`}
+                />
+              )}
               <Icon
                 className={`size-4 shrink-0 ${
                   isActive ? (privateMode ? "text-[#A78BFA]" : "text-[#38BDF8]") : ""
@@ -140,7 +159,14 @@ export function Sidebar({
       <div className="space-y-2 border-t border-[#262A33] p-2.5">
         {!collapsed && (
           <div className="flex items-center justify-between rounded-lg border border-[#262A33] bg-[#060709] px-3 py-2 text-xs">
-            <span className="text-[#94A3B8]">Routing</span>
+            <span className="flex items-center gap-1.5 text-[#94A3B8]">
+              {mode === "offline" ? (
+                <WifiOff className="size-3.5 text-[#A78BFA]" />
+              ) : (
+                <Wifi className="size-3.5 text-[#38BDF8]" />
+              )}
+              Routing
+            </span>
             <span
               className={`font-mono text-[11px] uppercase ${
                 mode === "offline"

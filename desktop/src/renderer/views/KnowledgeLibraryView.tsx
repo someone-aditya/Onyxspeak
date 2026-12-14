@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { BookOpen, FileUp, Plus, Search, Sparkles, Trash2 } from "lucide-react";
+import { useMemo, useState } from "react";
+import { BookOpen, FileUp, FolderOpen, Plus, Search, Sparkles, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "../components/ui/ConfirmDialog";
 import {
   Button,
@@ -7,6 +7,7 @@ import {
   EmptyState,
   InlineAlert,
   Input,
+  Select,
   StatusTag,
   Textarea,
 } from "../components/ui/Primitives";
@@ -23,6 +24,7 @@ export function KnowledgeLibraryView({
   onNotify?: (tone: ToastItem["tone"], title: string, detail?: string) => void;
 }) {
   const [query, setQuery] = useState("");
+  const [folderFilter, setFolderFilter] = useState<string>("all");
   const [selectedId, setSelectedId] = useState<string | null>(state.knowledge[0]?.id ?? null);
   const [noteTitle, setNoteTitle] = useState("");
   const [noteBody, setNoteBody] = useState("");
@@ -31,7 +33,13 @@ export function KnowledgeLibraryView({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [confirmDeleteDocId, setConfirmDeleteDocId] = useState<string | null>(null);
 
+  const folders = useMemo(() => {
+    const set = new Set(state.knowledge.map((d) => d.folder).filter(Boolean));
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [state.knowledge]);
+
   const filtered = state.knowledge.filter((d) => {
+    if (folderFilter !== "all" && d.folder !== folderFilter) return false;
     const q = query.trim().toLowerCase();
     if (!q) return true;
     return `${d.title}\n${d.folder}\n${d.content}`.toLowerCase().includes(q);
@@ -43,7 +51,12 @@ export function KnowledgeLibraryView({
     <div className="grid h-full min-h-0 grid-cols-[320px_minmax(0,1fr)] bg-[#060709]">
       <div className="flex flex-col border-r border-[#262A33] bg-[#0F1014] p-4">
         <div className="mb-3 flex items-center justify-between">
-          <h1 className="font-display text-base font-bold text-[#E4E7EC]">Knowledge Library</h1>
+          <div>
+            <h1 className="font-display text-base font-bold text-[#E4E7EC]">Knowledge Library</h1>
+            <div className="font-mono text-[10px] text-[#64748B] tabular-nums">
+              {filtered.length} of {state.knowledge.length} documents
+            </div>
+          </div>
           <Button
             size="sm"
             variant="primary"
@@ -57,14 +70,32 @@ export function KnowledgeLibraryView({
           </Button>
         </div>
 
-        <div className="relative mb-3">
-          <Search className="pointer-events-none absolute top-2.5 left-2.5 size-3.5 text-[#64748B]" />
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search local documents..."
-            className="pl-8"
-          />
+        <div className="mb-3 space-y-2">
+          <div className="relative">
+            <Search className="pointer-events-none absolute top-2.5 left-2.5 size-3.5 text-[#64748B]" />
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search local documents..."
+              className="pl-8"
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <FolderOpen className="size-3.5 shrink-0 text-[#64748B]" />
+            <Select
+              value={folderFilter}
+              onChange={(e) => setFolderFilter(e.target.value)}
+              aria-label="Filter by folder"
+              className="w-full"
+            >
+              <option value="all">All Folders ({state.knowledge.length})</option>
+              {folders.map((f) => (
+                <option key={f} value={f}>
+                  {f}
+                </option>
+              ))}
+            </Select>
+          </div>
         </div>
 
         <div className="flex-1 space-y-1.5 overflow-y-auto">

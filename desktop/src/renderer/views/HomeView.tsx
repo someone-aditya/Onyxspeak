@@ -11,6 +11,8 @@ import {
   Send,
   Sparkles,
   Wand2,
+  Wifi,
+  WifiOff,
 } from "lucide-react";
 import type {
   FaceState,
@@ -18,7 +20,7 @@ import type {
   SystemMetrics,
   VoiceEngineStatus,
 } from "../../../../shared/types";
-import { DesktopFace } from "../components/DesktopFace";
+import { LazyDesktopFace } from "../components/LazyDesktopFace";
 import {
   Button,
   Card,
@@ -80,9 +82,15 @@ export function HomeView({
       <PageHeader
         eyebrow={`${profile?.assistantName || "ONYX"} Intelligence Workspace`}
         title={`Welcome back, ${profile?.name || "Primary Profile"}`}
+        description="Command console, live digital presence, and local desktop orchestration."
         actions={
           <>
             <Button variant="secondary" onClick={() => onNavigate("ai-models")}>
+              {state.settings.operatingMode === "offline" ? (
+                <WifiOff className="size-3.5 text-[#A78BFA]" />
+              ) : (
+                <Wifi className="size-3.5 text-[#38BDF8]" />
+              )}
               <span className="text-[#94A3B8]">Provider:</span>
               <span className="font-semibold text-[#38BDF8]">{activeProvider?.name}</span>
               <span className="font-mono text-[#94A3B8]">
@@ -98,9 +106,9 @@ export function HomeView({
         }
       />
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
-        <Card className="h-[430px] overflow-hidden">
-          <DesktopFace
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1.25fr)]">
+        <Card className="h-[440px] overflow-hidden">
+          <LazyDesktopFace
             state={state.settings.privateMode ? "private" : faceState}
             speechAmplitude={speechAmplitude}
             customization={state.settings.faceCustomization}
@@ -111,9 +119,18 @@ export function HomeView({
         <Card className="flex flex-col justify-between gap-5 p-5">
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="font-display text-sm font-semibold text-[#E4E7EC]">
-                Quick Assistant Input
-              </h2>
+              <div>
+                <h2 className="font-display text-sm font-semibold text-[#E4E7EC]">
+                  Command Console
+                </h2>
+                <p className="text-[11px] text-[#94A3B8]">
+                  Routes via{" "}
+                  <span className="font-mono text-[#E2E8F0]">
+                    {state.settings.operatingMode.toUpperCase()}
+                  </span>{" "}
+                  · {activeProvider?.name ?? state.settings.activeProviderId}
+                </p>
+              </div>
               <Button
                 size="sm"
                 variant={voiceStatus?.micActive ? "accent-outline" : "secondary"}
@@ -169,7 +186,7 @@ export function HomeView({
               </div>
             </Card>
             <Card variant="inset" className="p-3">
-              <div className="text-[11px] text-[#94A3B8]">Mode</div>
+              <div className="text-[11px] text-[#94A3B8]">Routing Mode</div>
               <div className="mt-1.5">
                 <StatusTag tone={state.settings.operatingMode === "offline" ? "violet" : "cyan"}>
                   {state.settings.operatingMode}
@@ -189,7 +206,7 @@ export function HomeView({
                 key={id}
                 type="button"
                 onClick={() => onNavigate(id)}
-                className="flex items-center justify-between rounded-lg border border-[#262A33] bg-[#171A20] px-3 py-2.5 text-xs font-medium text-[#E2E8F0] transition-colors hover:border-[#38BDF8]/60"
+                className="flex items-center justify-between rounded-lg border border-[#262A33] bg-[#171A20] px-3 py-2.5 text-xs font-medium text-[#E2E8F0] transition-colors hover:border-[#38BDF8]/60 hover:bg-[#1E222A]"
               >
                 <span className="flex items-center gap-2 truncate">
                   <Icon className="size-3.5 shrink-0 text-[#38BDF8]" />

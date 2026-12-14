@@ -12,9 +12,9 @@ type ButtonSize = "sm" | "md" | "lg";
 
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   primary:
-    "bg-[#38BDF8] text-[#060709] font-semibold hover:bg-[#56CAFA] active:bg-[#0EA5E9] disabled:opacity-45",
+    "bg-[#38BDF8] text-[#060709] font-semibold shadow-[0_0_20px_rgba(56,189,248,0.16)] hover:bg-[#56CAFA] active:bg-[#0EA5E9] disabled:opacity-45",
   secondary:
-    "border border-[#262A33] bg-[#171A20] text-[#E2E8F0] hover:border-[#38BDF8]/55 hover:bg-[#1E222A] disabled:opacity-45",
+    "border border-[#262A33] bg-[#171A20] text-[#E2E8F0] onyx-surface-edge hover:border-[#38BDF8]/55 hover:bg-[#1E222A] disabled:opacity-45",
   ghost: "text-[#94A3B8] hover:bg-[#171A20] hover:text-[#E2E8F0] disabled:opacity-45",
   danger:
     "border border-red-500/40 bg-red-500/12 text-red-200 hover:bg-red-500/20 hover:border-red-400/60 disabled:opacity-45",
@@ -70,10 +70,10 @@ export function Card({
     variant === "inset"
       ? "rounded-lg border border-[#262A33] bg-[#060709]"
       : variant === "highlight"
-        ? "rounded-xl border border-[#38BDF8]/45 bg-[#0F1014]"
+        ? "rounded-xl border border-[#38BDF8]/45 bg-[#0F1014] onyx-surface-edge"
         : variant === "private"
-          ? "rounded-xl border border-[#A78BFA]/35 bg-[#0B0714]"
-          : "rounded-xl border border-[#262A33] bg-[#0F1014]";
+          ? "rounded-xl border border-[#A78BFA]/35 bg-[#0B0714] onyx-surface-edge"
+          : "rounded-xl border border-[#262A33] bg-[#0F1014] onyx-surface-edge";
 
   return <div className={`${base} ${className}`}>{children}</div>;
 }
@@ -90,10 +90,10 @@ export function PageHeader({
   actions?: ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#262A33]/70 pb-4">
+    <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#262A33]/80 pb-4">
       <div className="min-w-0 space-y-1">
         {eyebrow && (
-          <div className="font-mono text-[11px] tracking-[0.18em] text-[#38BDF8] uppercase">
+          <div className="font-mono text-[11px] tracking-[0.2em] text-[#38BDF8] uppercase">
             {eyebrow}
           </div>
         )}
@@ -204,6 +204,67 @@ export function ProgressBar({
         className={`h-full transition-all duration-200 ${barColor}`}
         style={{ width: `${clamped}%` }}
       />
+    </div>
+  );
+}
+
+export function RadialGauge({
+  value,
+  size = 54,
+  strokeWidth = 5,
+  tone = "cyan",
+  label,
+}: {
+  value: number | null;
+  size?: number;
+  strokeWidth?: number;
+  tone?: "cyan" | "violet" | "success" | "warning";
+  label: string;
+}) {
+  const radius = (size - strokeWidth) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const clamped = value === null ? 0 : Math.max(0, Math.min(100, value));
+  const offset = circumference - (clamped / 100) * circumference;
+  const stroke =
+    tone === "violet"
+      ? "#A78BFA"
+      : tone === "success"
+        ? "#34D399"
+        : tone === "warning"
+          ? "#FBBF24"
+          : "#38BDF8";
+
+  return (
+    <div
+      className="relative inline-flex items-center justify-center shrink-0"
+      style={{ width: size, height: size }}
+      aria-label={label}
+    >
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90">
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          stroke="#171A20"
+          strokeWidth={strokeWidth}
+        />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          stroke={stroke}
+          strokeWidth={strokeWidth}
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={offset}
+          className="transition-all duration-300"
+        />
+      </svg>
+      <span className="absolute font-mono text-[11px] font-semibold text-[#E4E7EC] tabular-nums">
+        {value === null ? "—" : `${Math.round(clamped)}%`}
+      </span>
     </div>
   );
 }

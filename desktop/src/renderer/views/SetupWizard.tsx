@@ -23,7 +23,7 @@ import type {
   OperatingMode,
   ProviderId,
 } from "../../../../shared/types";
-import { DesktopFace } from "../components/DesktopFace";
+import { LazyDesktopFace } from "../components/LazyDesktopFace";
 import { OnyxLogo } from "../components/ui/OnyxLogo";
 import { Button, Card, InlineAlert, Input, StatusTag } from "../components/ui/Primitives";
 import type { DesktopAppState } from "../types";
@@ -199,7 +199,7 @@ export function SetupWizard({
                     </p>
                   </div>
                   <div className="h-[290px] overflow-hidden rounded-xl border border-[#262A33] bg-[#060709]">
-                    <DesktopFace
+                    <LazyDesktopFace
                       state="idle"
                       speechAmplitude={0}
                       customization={state.settings.faceCustomization}

@@ -45,6 +45,21 @@ pre,
   font-family: var(--font-mono);
 }
 
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.onyx-surface-edge {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+}
+
+.onyx-hairline-grid {
+  background-image:
+    linear-gradient(to right, rgba(148, 163, 184, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.035) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
 ::selection {
   background-color: rgba(56, 189, 248, 0.24);
   color: #f8fafc;

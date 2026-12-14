@@ -1,6 +1,6 @@
 import { X } from "lucide-react";
 import type { FaceCustomization, FaceState } from "../../../../shared/types";
-import { DesktopFace } from "../components/DesktopFace";
+import { LazyDesktopFace } from "../components/LazyDesktopFace";
 import { OnyxLogo } from "../components/ui/OnyxLogo";
 
 interface FloatingFaceViewProps {
@@ -38,7 +38,7 @@ export function FloatingFaceView({
         </button>
       </div>
       <div className="min-h-0 flex-1">
-        <DesktopFace
+        <LazyDesktopFace
           state={faceState}
           speechAmplitude={speechAmplitude}
           customization={customization}

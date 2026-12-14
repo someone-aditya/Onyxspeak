@@ -437,11 +437,29 @@ export function AssistantView({
           </div>
         </div>
 
-        {voiceStatus && !voiceStatus.sttAvailable && (
-          <div className="border-b border-[#262A33] bg-[#171A20]/60 px-5 py-2 text-xs text-[#94A3B8]">
-            Speech-to-Text engine: {voiceStatus.sttMissingReason}
-          </div>
-        )}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#262A33] bg-[#060709] px-5 py-1.5 text-[11px] text-[#94A3B8]">
+          <span>
+            Routing:{" "}
+            <strong
+              className={`font-mono uppercase ${
+                state.settings.operatingMode === "offline" ? "text-[#A78BFA]" : "text-[#38BDF8]"
+              }`}
+            >
+              {state.settings.operatingMode}
+            </strong>
+            {" · "}
+            {state.settings.operatingMode === "offline"
+              ? "Cloud endpoints blocked (local loopback only)"
+              : state.settings.operatingMode === "auto"
+                ? `Preferred provider: ${state.providers[state.settings.activeProviderId]?.name ?? state.settings.activeProviderId}`
+                : `Cloud active: ${state.providers[state.settings.activeProviderId]?.name ?? state.settings.activeProviderId}`}
+          </span>
+          {voiceStatus && !voiceStatus.sttAvailable && voiceStatus.sttMissingReason && (
+            <span className="truncate text-[#64748B]" title={voiceStatus.sttMissingReason}>
+              STT: {voiceStatus.sttMissingReason}
+            </span>
+          )}
+        </div>
 
         {voiceMode === "dictation" ? (
           <div className="flex flex-1 flex-col gap-4 p-6">
@@ -523,15 +541,19 @@ export function AssistantView({
               {activeConv?.messages.map((m, idx) => (
                 <div
                   key={m.id}
-                  className={`mx-auto max-w-3xl rounded-xl border p-4 text-sm ${
+                  className={`mx-auto max-w-3xl rounded-xl border p-4 text-sm onyx-surface-edge ${
                     m.role === "user"
-                      ? "border-[#38BDF8]/30 bg-[#171A20]"
+                      ? "border-[#38BDF8]/35 bg-[#171A20]"
                       : "border-[#262A33] bg-[#0F1014]"
                   }`}
                 >
                   <div className="mb-2 flex items-center justify-between gap-2 text-[11px] text-[#94A3B8]">
                     <div className="flex items-center gap-2">
-                      <span className="font-mono uppercase text-[#E4E7EC]">
+                      <span
+                        className={`font-mono uppercase font-semibold ${
+                          m.role === "user" ? "text-[#38BDF8]" : "text-[#E4E7EC]"
+                        }`}
+                      >
                         {m.role === "user" ? "You" : "ONYX"}
                       </span>
                       {m.modelId && (
@@ -583,6 +605,27 @@ export function AssistantView({
                       )}
                     </div>
                   </div>
+                  {m.attachments && m.attachments.length > 0 && (
+                    <div className="mb-2.5 flex flex-wrap gap-2">
+                      {m.attachments.map((att) =>
+                        att.dataUrl ? (
+                          <img
+                            key={att.id}
+                            src={att.dataUrl}
+                            alt={att.name}
+                            className="max-h-24 rounded-lg border border-[#262A33] object-cover"
+                          />
+                        ) : (
+                          <span
+                            key={att.id}
+                            className="rounded border border-[#262A33] bg-[#060709] px-2 py-0.5 font-mono text-[10px] text-[#94A3B8]"
+                          >
+                            {att.name}
+                          </span>
+                        ),
+                      )}
+                    </div>
+                  )}
                   {m.error ? (
                     <InlineAlert tone="error">{m.error}</InlineAlert>
                   ) : (
@@ -594,7 +637,7 @@ export function AssistantView({
               ))}
 
               {isGenerating && !streamingText && (
-                <div className="mx-auto max-w-3xl rounded-xl border border-[#38BDF8]/30 bg-[#0F1014] p-4 text-sm">
+                <div className="mx-auto max-w-3xl rounded-xl border border-[#38BDF8]/35 bg-[#0F1014] p-4 text-sm">
                   <div className="flex items-center justify-between gap-2 font-mono text-[11px] uppercase text-[#38BDF8]">
                     <span>ONYX · Thinking…</span>
                     <span className="text-[#94A3B8]">
@@ -607,9 +650,10 @@ export function AssistantView({
               )}
 
               {streamingText && (
-                <div className="mx-auto max-w-3xl rounded-xl border border-[#38BDF8]/40 bg-[#0F1014] p-4 text-sm">
-                  <div className="mb-1.5 flex items-center gap-2 font-mono text-[11px] uppercase text-[#38BDF8]">
+                <div className="mx-auto max-w-3xl rounded-xl border border-[#38BDF8]/45 bg-[#0F1014] p-4 text-sm">
+                  <div className="mb-1.5 flex items-center justify-between gap-2 font-mono text-[11px] uppercase text-[#38BDF8]">
                     <span>ONYX · Generating</span>
+                    <span className="text-[10px] text-[#94A3B8]">Streaming response</span>
                   </div>
                   <div className="whitespace-pre-wrap leading-relaxed text-[#E2E8F0]">
                     {streamingText}
@@ -647,7 +691,7 @@ export function AssistantView({
                   ))}
                 </div>
               )}
-              <form onSubmit={handleSend} className="mx-auto flex max-w-3xl items-center gap-2">
+              <form onSubmit={handleSend} className="mx-auto flex max-w-3xl items-end gap-2">
                 <label
                   title="Attach files or images"
                   className="cursor-pointer rounded-lg border border-[#262A33] bg-[#171A20] p-2.5 text-[#94A3B8] transition-colors hover:border-[#38BDF8]/60 hover:text-[#E2E8F0]"
@@ -676,17 +720,24 @@ export function AssistantView({
                     <MicOff className="size-4" />
                   )}
                 </button>
-                <Input
+                <textarea
+                  rows={1}
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      void handleSend();
+                    }
+                  }}
                   placeholder={
                     voiceMode === "command"
                       ? 'Say or type a command (e.g. "Switch to Offline Mode", "Open Settings")...'
                       : voiceMode === "creation"
                         ? "Describe a project to scaffold in Creator Studio..."
-                        : "Message ONYX..."
+                        : "Message ONYX… (Enter to send, Shift+Enter for newline)"
                   }
-                  className="flex-1 py-2.5 text-sm"
+                  className="max-h-36 min-h-[42px] flex-1 resize-none rounded-lg border border-[#262A33] bg-[#060709] px-3 py-2.5 text-sm text-[#E2E8F0] placeholder:text-[#64748B] transition-colors focus:border-[#38BDF8] focus:outline-none"
                 />
                 {isGenerating ? (
                   <Button type="button" variant="danger" size="lg" onClick={onStopGeneration}>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import type {
   AppSettings,
@@ -21,17 +21,53 @@ import { OnyxLogo } from "./components/ui/OnyxLogo";
 import { ToastContainer, type ToastItem } from "./components/ui/ToastContainer";
 import { TopBar } from "./components/ui/TopBar";
 import { getBridge, type DesktopAppState } from "./types";
-import { AiModelsView } from "./views/AiModelsView";
-import { AssistantView } from "./views/AssistantView";
-import { CreatorStudioView } from "./views/CreatorStudioView";
-import { FloatingFaceView } from "./views/FloatingFaceView";
-import { HomeView } from "./views/HomeView";
-import { IntegrationsView } from "./views/IntegrationsView";
-import { KnowledgeLibraryView } from "./views/KnowledgeLibraryView";
-import { MissionControlView } from "./views/MissionControlView";
-import { SettingsView } from "./views/SettingsView";
-import { SetupWizard } from "./views/SetupWizard";
-import { SystemMonitorView } from "./views/SystemMonitorView";
+
+const AiModelsView = lazy(() =>
+  import("./views/AiModelsView").then((m) => ({ default: m.AiModelsView })),
+);
+const AssistantView = lazy(() =>
+  import("./views/AssistantView").then((m) => ({ default: m.AssistantView })),
+);
+const CreatorStudioView = lazy(() =>
+  import("./views/CreatorStudioView").then((m) => ({ default: m.CreatorStudioView })),
+);
+const FloatingFaceView = lazy(() =>
+  import("./views/FloatingFaceView").then((m) => ({ default: m.FloatingFaceView })),
+);
+const HomeView = lazy(() => import("./views/HomeView").then((m) => ({ default: m.HomeView })));
+const IntegrationsView = lazy(() =>
+  import("./views/IntegrationsView").then((m) => ({ default: m.IntegrationsView })),
+);
+const KnowledgeLibraryView = lazy(() =>
+  import("./views/KnowledgeLibraryView").then((m) => ({ default: m.KnowledgeLibraryView })),
+);
+const MissionControlView = lazy(() =>
+  import("./views/MissionControlView").then((m) => ({ default: m.MissionControlView })),
+);
+const SettingsView = lazy(() =>
+  import("./views/SettingsView").then((m) => ({ default: m.SettingsView })),
+);
+const SetupWizard = lazy(() =>
+  import("./views/SetupWizard").then((m) => ({ default: m.SetupWizard })),
+);
+const SystemMonitorView = lazy(() =>
+  import("./views/SystemMonitorView").then((m) => ({ default: m.SystemMonitorView })),
+);
+
+function WorkspaceSkeleton() {
+  return (
+    <div className="mx-auto max-w-7xl space-y-6 p-6">
+      <div className="space-y-2 border-b border-[#262A33] pb-4">
+        <SkeletonBlock className="h-3 w-28 rounded" />
+        <SkeletonBlock className="h-7 w-64 rounded-lg" />
+      </div>
+      <div className="grid gap-6 lg:grid-cols-2">
+        <SkeletonBlock className="h-72 w-full rounded-xl" />
+        <SkeletonBlock className="h-72 w-full rounded-xl" />
+      </div>
+    </div>
+  );
+}
 
 function encodeWavPcm16(samples: Float32Array, sampleRate: number): Uint8Array {
   const buffer = new ArrayBuffer(44 + samples.length * 2);
@@ -441,18 +477,20 @@ export function App() {
 
   if (isFloatingFace) {
     return (
-      <FloatingFaceView
-        faceState={state.settings.privateMode ? "private" : faceState}
-        speechAmplitude={speechAmplitude}
-        customization={state.settings.faceCustomization}
-        onClose={() => {
-          void getBridge()
-            .updateSettings({
-              background: { ...state.settings.background, showFloatingFace: false },
-            })
-            .then(setState);
-        }}
-      />
+      <Suspense fallback={<div className="h-screen w-screen bg-[#060709]" />}>
+        <FloatingFaceView
+          faceState={state.settings.privateMode ? "private" : faceState}
+          speechAmplitude={speechAmplitude}
+          customization={state.settings.faceCustomization}
+          onClose={() => {
+            void getBridge()
+              .updateSettings({
+                background: { ...state.settings.background, showFloatingFace: false },
+              })
+              .then(setState);
+          }}
+        />
+      </Suspense>
     );
   }
 
@@ -460,43 +498,45 @@ export function App() {
   if (!state.settings.onboardingCompleted) {
     return (
       <MotionConfig reducedMotion="user">
-        <SetupWizard
-          state={state}
-          localRuntimes={localRuntimes}
-          onUpdateSettings={async (patch) => {
-            const next = await bridge.updateSettings(patch);
-            setState(next as DesktopAppState);
-          }}
-          onSaveApiKey={async (id, key) => {
-            const res = await bridge.saveApiKey(id, key);
-            await refreshAll();
-            return res;
-          }}
-          onTestProvider={async (id) => {
-            const res = await bridge.testProvider(id);
-            await refreshAll();
-            return res;
-          }}
-          onProbeLocalRuntimes={async () => {
-            const diag = await bridge.probeLocalRuntimes();
-            setLocalRuntimes(diag);
-            await refreshAll();
-          }}
-          onOpenExternalUrl={async (url) => {
-            await bridge.openExternalUrl(url);
-          }}
-          onComplete={async () => {
-            const next = await bridge.updateSettings({ onboardingCompleted: true });
-            setState(next as DesktopAppState);
-            setActiveNav("home");
-            pushToast("success", "ONYX setup complete", "Desktop workspace is ready.");
-          }}
-          onSkip={async () => {
-            const next = await bridge.updateSettings({ onboardingCompleted: true });
-            setState(next as DesktopAppState);
-            setActiveNav("home");
-          }}
-        />
+        <Suspense fallback={<WorkspaceSkeleton />}>
+          <SetupWizard
+            state={state}
+            localRuntimes={localRuntimes}
+            onUpdateSettings={async (patch) => {
+              const next = await bridge.updateSettings(patch);
+              setState(next as DesktopAppState);
+            }}
+            onSaveApiKey={async (id, key) => {
+              const res = await bridge.saveApiKey(id, key);
+              await refreshAll();
+              return res;
+            }}
+            onTestProvider={async (id) => {
+              const res = await bridge.testProvider(id);
+              await refreshAll();
+              return res;
+            }}
+            onProbeLocalRuntimes={async () => {
+              const diag = await bridge.probeLocalRuntimes();
+              setLocalRuntimes(diag);
+              await refreshAll();
+            }}
+            onOpenExternalUrl={async (url) => {
+              await bridge.openExternalUrl(url);
+            }}
+            onComplete={async () => {
+              const next = await bridge.updateSettings({ onboardingCompleted: true });
+              setState(next as DesktopAppState);
+              setActiveNav("home");
+              pushToast("success", "ONYX setup complete", "Desktop workspace is ready.");
+            }}
+            onSkip={async () => {
+              const next = await bridge.updateSettings({ onboardingCompleted: true });
+              setState(next as DesktopAppState);
+              setActiveNav("home");
+            }}
+          />
+        </Suspense>
       </MotionConfig>
     );
   }
@@ -574,280 +614,295 @@ export function App() {
                 transition={{ duration: 0.14 }}
                 className="h-full"
               >
-                {activeNav === "home" && (
-                  <HomeView
-                    state={state}
-                    metrics={metrics}
-                    voiceStatus={voiceStatus}
-                    faceState={faceState}
-                    speechAmplitude={speechAmplitude}
-                    isSending={isSending}
-                    onNavigate={setActiveNav}
-                    onOpenConversation={(id) => {
-                      setActiveConversationId(id);
-                      setActiveNav("assistant");
-                    }}
-                    onQuickPrompt={async (prompt) => {
-                      if (isSending) return;
-                      let convId: string | undefined = activeConversationId ?? undefined;
-                      if (!convId) {
-                        const conv = await bridge.createConversation(prompt.slice(0, 40));
-                        convId = String(conv.id);
-                        setActiveConversationId(convId);
+                <Suspense fallback={<WorkspaceSkeleton />}>
+                  {activeNav === "home" && (
+                    <HomeView
+                      state={state}
+                      metrics={metrics}
+                      voiceStatus={voiceStatus}
+                      faceState={faceState}
+                      speechAmplitude={speechAmplitude}
+                      isSending={isSending}
+                      onNavigate={setActiveNav}
+                      onOpenConversation={(id) => {
+                        setActiveConversationId(id);
+                        setActiveNav("assistant");
+                      }}
+                      onQuickPrompt={async (prompt) => {
+                        if (isSending) return;
+                        let convId: string | undefined = activeConversationId ?? undefined;
+                        if (!convId) {
+                          const conv = await bridge.createConversation(prompt.slice(0, 40));
+                          convId = String(conv.id);
+                          setActiveConversationId(convId);
+                        }
+                        setActiveNav("assistant");
+                        await handleSendPrompt(prompt, { conversationId: convId });
+                      }}
+                      onToggleMic={() => void handleToggleMic()}
+                      onToggleFloatingFace={() =>
+                        void bridge
+                          .updateSettings({
+                            background: {
+                              ...state.settings.background,
+                              showFloatingFace: !state.settings.background.showFloatingFace,
+                            },
+                          })
+                          .then(setState)
                       }
-                      setActiveNav("assistant");
-                      await handleSendPrompt(prompt, { conversationId: convId });
-                    }}
-                    onToggleMic={() => void handleToggleMic()}
-                    onToggleFloatingFace={() =>
-                      void bridge
-                        .updateSettings({
-                          background: {
-                            ...state.settings.background,
-                            showFloatingFace: !state.settings.background.showFloatingFace,
-                          },
-                        })
-                        .then(setState)
-                    }
-                    onUpdateFaceCustomization={(faceCustomization) =>
-                      void bridge.updateSettings({ faceCustomization }).then(setState)
-                    }
-                  />
-                )}
-
-                {activeNav === "assistant" && (
-                  <AssistantView
-                    state={state}
-                    activeConversationId={activeConversationId}
-                    streamingText={
-                      activeConversationId
-                        ? (streamingByConversation[activeConversationId] ?? "")
-                        : ""
-                    }
-                    isGenerating={isSending}
-                    voiceStatus={voiceStatus}
-                    onRefreshState={setState}
-                    onSelectConversation={setActiveConversationId}
-                    onSendPrompt={handleSendPrompt}
-                    onStopGeneration={() => {
-                      stopRequestedRef.current = true;
-                      setFaceState("idle");
-                      void bridge.stopGeneration().finally(() => {
-                        setIsSending(false);
-                      });
-                    }}
-                    onToggleMic={() => void handleToggleMic()}
-                    onNavigateCommand={(section) => {
-                      if (VALID_SECTIONS.has(section as NavSectionId)) {
-                        setActiveNav(section as NavSectionId);
+                      onUpdateFaceCustomization={(faceCustomization) =>
+                        void bridge.updateSettings({ faceCustomization }).then(setState)
                       }
-                    }}
-                    onNotify={pushToast}
-                  />
-                )}
+                    />
+                  )}
 
-                {activeNav === "mission-control" && (
-                  <MissionControlView
-                    state={state}
-                    onRefreshState={setState}
-                    onNotify={pushToast}
-                  />
-                )}
+                  {activeNav === "assistant" && (
+                    <AssistantView
+                      state={state}
+                      activeConversationId={activeConversationId}
+                      streamingText={
+                        activeConversationId
+                          ? (streamingByConversation[activeConversationId] ?? "")
+                          : ""
+                      }
+                      isGenerating={isSending}
+                      voiceStatus={voiceStatus}
+                      onRefreshState={setState}
+                      onSelectConversation={setActiveConversationId}
+                      onSendPrompt={handleSendPrompt}
+                      onStopGeneration={() => {
+                        stopRequestedRef.current = true;
+                        setFaceState("idle");
+                        void bridge.stopGeneration().finally(() => {
+                          setIsSending(false);
+                        });
+                      }}
+                      onToggleMic={() => void handleToggleMic()}
+                      onNavigateCommand={(section) => {
+                        if (VALID_SECTIONS.has(section as NavSectionId)) {
+                          setActiveNav(section as NavSectionId);
+                        }
+                      }}
+                      onNotify={pushToast}
+                    />
+                  )}
 
-                {activeNav === "creator-studio" && (
-                  <CreatorStudioView state={state} onRefreshState={setState} onNotify={pushToast} />
-                )}
+                  {activeNav === "mission-control" && (
+                    <MissionControlView
+                      state={state}
+                      onRefreshState={setState}
+                      onNotify={pushToast}
+                    />
+                  )}
 
-                {activeNav === "knowledge-library" && (
-                  <KnowledgeLibraryView
-                    state={state}
-                    onRefreshState={setState}
-                    onNotify={pushToast}
-                  />
-                )}
+                  {activeNav === "creator-studio" && (
+                    <CreatorStudioView
+                      state={state}
+                      onRefreshState={setState}
+                      onNotify={pushToast}
+                    />
+                  )}
 
-                {activeNav === "integrations" && (
-                  <IntegrationsView
-                    state={state}
-                    onDetectIntegrations={async () => {
-                      await bridge.detectIntegrations();
-                      await refreshAll();
-                      pushToast("info", "Integration scan complete");
-                    }}
-                    onToggleIntegration={async (id, enabled) => {
-                      await bridge.toggleIntegration(id, enabled);
-                      await refreshAll();
-                    }}
-                    onLaunchIntegration={async (id) => {
-                      const res = await bridge.launchIntegration(id);
-                      await refreshAll();
-                      return res;
-                    }}
-                    onTogglePermission={async (
-                      key: PermissionKey,
-                      enabled,
-                      requireConfirmation,
-                    ) => {
-                      const next = await bridge.togglePermission(key, enabled, requireConfirmation);
-                      setState(next);
-                    }}
-                  />
-                )}
+                  {activeNav === "knowledge-library" && (
+                    <KnowledgeLibraryView
+                      state={state}
+                      onRefreshState={setState}
+                      onNotify={pushToast}
+                    />
+                  )}
 
-                {activeNav === "ai-models" && (
-                  <AiModelsView
-                    state={state}
-                    localRuntimes={localRuntimes}
-                    ollamaCatalog={ollamaCatalog}
-                    diskSpace={diskSpace}
-                    pullProgress={pullProgress}
-                    onUpdateMode={async (operatingMode: OperatingMode, autoAllowLocalFallback) => {
-                      const next = await bridge.updateSettings({
-                        operatingMode,
-                        ...(autoAllowLocalFallback !== undefined ? { autoAllowLocalFallback } : {}),
-                      });
-                      setState(next);
-                      pushToast("info", `Operating mode set to ${operatingMode.toUpperCase()}`);
-                    }}
-                    onUpdateProvider={async (id, patch) => {
-                      const next = await bridge.updateProvider(id, patch);
-                      setState(next);
-                    }}
-                    onSaveApiKey={async (id, key) => {
-                      const res = await bridge.saveApiKey(id, key);
-                      await refreshAll();
-                      return res;
-                    }}
-                    onDeleteApiKey={async (id) => {
-                      const next = await bridge.deleteApiKey(id);
-                      setState(next);
-                      pushToast("info", `API key deleted for ${id}`);
-                    }}
-                    onTestProvider={async (id) => {
-                      const res = await bridge.testProvider(id);
-                      await refreshAll();
-                      return res;
-                    }}
-                    onRefreshModels={async (id) => {
-                      await bridge.refreshModels(id);
-                      await refreshAll();
-                    }}
-                    onProbeLocalRuntimes={async () => {
-                      const diag = await bridge.probeLocalRuntimes();
-                      setLocalRuntimes(diag);
-                      await refreshAll();
-                    }}
-                    onPullOllamaModel={async (modelId) => {
-                      const next = await bridge.pullOllamaModel(modelId);
-                      setState(next as DesktopAppState);
-                      await refreshAll();
-                      pushToast("success", "Ollama model installed", modelId);
-                    }}
-                    onCancelOllamaPull={async (modelId) => {
-                      await bridge.cancelOllamaPull(modelId);
-                      pushToast("warning", "Model download cancelled", modelId);
-                    }}
-                    onSetDefaultModel={async (providerId, modelId) => {
-                      const next = await bridge.updateSettings({
-                        activeProviderId: providerId,
-                        activeModelId: modelId,
-                      });
-                      setState(next);
-                      pushToast("success", "Active model updated", `${providerId} / ${modelId}`);
-                    }}
-                    onToggleFavoriteModel={async (providerId, modelId) => {
-                      const key = `${providerId}:${modelId}`;
-                      const exists = state.settings.favoriteModelKeys.includes(key);
-                      const nextKeys = exists
-                        ? state.settings.favoriteModelKeys.filter((k) => k !== key)
-                        : [...state.settings.favoriteModelKeys, key];
-                      const next = await bridge.updateSettings({ favoriteModelKeys: nextKeys });
-                      setState(next);
-                    }}
-                    onOpenExternalUrl={async (url) => {
-                      await bridge.openExternalUrl(url);
-                    }}
-                  />
-                )}
+                  {activeNav === "integrations" && (
+                    <IntegrationsView
+                      state={state}
+                      onDetectIntegrations={async () => {
+                        await bridge.detectIntegrations();
+                        await refreshAll();
+                        pushToast("info", "Integration scan complete");
+                      }}
+                      onToggleIntegration={async (id, enabled) => {
+                        await bridge.toggleIntegration(id, enabled);
+                        await refreshAll();
+                      }}
+                      onLaunchIntegration={async (id) => {
+                        const res = await bridge.launchIntegration(id);
+                        await refreshAll();
+                        return res;
+                      }}
+                      onTogglePermission={async (
+                        key: PermissionKey,
+                        enabled,
+                        requireConfirmation,
+                      ) => {
+                        const next = await bridge.togglePermission(
+                          key,
+                          enabled,
+                          requireConfirmation,
+                        );
+                        setState(next);
+                      }}
+                    />
+                  )}
 
-                {activeNav === "system-monitor" && (
-                  <SystemMonitorView
-                    state={state}
-                    metrics={metrics}
-                    voiceStatus={voiceStatus}
-                    onRefreshMetrics={async () => {
-                      const next = await bridge.systemMetrics();
-                      setMetrics(next);
-                    }}
-                  />
-                )}
+                  {activeNav === "ai-models" && (
+                    <AiModelsView
+                      state={state}
+                      localRuntimes={localRuntimes}
+                      ollamaCatalog={ollamaCatalog}
+                      diskSpace={diskSpace}
+                      pullProgress={pullProgress}
+                      onUpdateMode={async (
+                        operatingMode: OperatingMode,
+                        autoAllowLocalFallback,
+                      ) => {
+                        const next = await bridge.updateSettings({
+                          operatingMode,
+                          ...(autoAllowLocalFallback !== undefined
+                            ? { autoAllowLocalFallback }
+                            : {}),
+                        });
+                        setState(next);
+                        pushToast("info", `Operating mode set to ${operatingMode.toUpperCase()}`);
+                      }}
+                      onUpdateProvider={async (id, patch) => {
+                        const next = await bridge.updateProvider(id, patch);
+                        setState(next);
+                      }}
+                      onSaveApiKey={async (id, key) => {
+                        const res = await bridge.saveApiKey(id, key);
+                        await refreshAll();
+                        return res;
+                      }}
+                      onDeleteApiKey={async (id) => {
+                        const next = await bridge.deleteApiKey(id);
+                        setState(next);
+                        pushToast("info", `API key deleted for ${id}`);
+                      }}
+                      onTestProvider={async (id) => {
+                        const res = await bridge.testProvider(id);
+                        await refreshAll();
+                        return res;
+                      }}
+                      onRefreshModels={async (id) => {
+                        await bridge.refreshModels(id);
+                        await refreshAll();
+                      }}
+                      onProbeLocalRuntimes={async () => {
+                        const diag = await bridge.probeLocalRuntimes();
+                        setLocalRuntimes(diag);
+                        await refreshAll();
+                      }}
+                      onPullOllamaModel={async (modelId) => {
+                        const next = await bridge.pullOllamaModel(modelId);
+                        setState(next as DesktopAppState);
+                        await refreshAll();
+                        pushToast("success", "Ollama model installed", modelId);
+                      }}
+                      onCancelOllamaPull={async (modelId) => {
+                        await bridge.cancelOllamaPull(modelId);
+                        pushToast("warning", "Model download cancelled", modelId);
+                      }}
+                      onSetDefaultModel={async (providerId, modelId) => {
+                        const next = await bridge.updateSettings({
+                          activeProviderId: providerId,
+                          activeModelId: modelId,
+                        });
+                        setState(next);
+                        pushToast("success", "Active model updated", `${providerId} / ${modelId}`);
+                      }}
+                      onToggleFavoriteModel={async (providerId, modelId) => {
+                        const key = `${providerId}:${modelId}`;
+                        const exists = state.settings.favoriteModelKeys.includes(key);
+                        const nextKeys = exists
+                          ? state.settings.favoriteModelKeys.filter((k) => k !== key)
+                          : [...state.settings.favoriteModelKeys, key];
+                        const next = await bridge.updateSettings({ favoriteModelKeys: nextKeys });
+                        setState(next);
+                      }}
+                      onOpenExternalUrl={async (url) => {
+                        await bridge.openExternalUrl(url);
+                      }}
+                    />
+                  )}
 
-                {activeNav === "settings" && (
-                  <SettingsView
-                    state={state}
-                    updateState={updateState}
-                    backups={backups}
-                    onUpdateSettings={async (patch: Partial<AppSettings>) => {
-                      const next = await bridge.updateSettings(patch);
-                      setState(next);
-                    }}
-                    onResetSettings={async () => {
-                      const next = await bridge.resetSettings();
-                      setState(next);
-                      pushToast("warning", "Settings reset to defaults");
-                    }}
-                    onNavigate={setActiveNav}
-                    onAddMemory={async (content, category) => {
-                      const next = await bridge.addMemory(content, category);
-                      setState(next);
-                    }}
-                    onUpdateMemory={async (id, patch) => {
-                      const next = await bridge.updateMemory(id, patch);
-                      setState(next);
-                    }}
-                    onDeleteMemory={async (id) => {
-                      const next = await bridge.deleteMemory(id);
-                      setState(next);
-                    }}
-                    onRestoreConversation={async (id) => {
-                      const next = await bridge.restoreConversation(id);
-                      setState(next);
-                      pushToast("success", "Conversation restored");
-                    }}
-                    onPurgeConversation={async (id) => {
-                      const next = await bridge.purgeConversation(id);
-                      setState(next);
-                      pushToast("info", "Conversation permanently deleted");
-                    }}
-                    onRestoreProject={async (id) => {
-                      const next = await bridge.restoreDeletedProject(id);
-                      setState(next);
-                      pushToast("success", "Project restored");
-                    }}
-                    onCreateBackup={async () => {
-                      await bridge.createBackup("manual");
-                      const next = await bridge.listBackups();
-                      setBackups(next);
-                      pushToast("success", "Manual backup snapshot created");
-                    }}
-                    onRestoreBackup={async (filePath) => {
-                      const next = await bridge.restoreBackup(filePath);
-                      setState(next);
-                      pushToast("success", "Workspace restored from backup");
-                    }}
-                    onCheckUpdates={async () => {
-                      const next = await bridge.checkUpdates();
-                      setUpdateState(next);
-                    }}
-                    onOpenExternalUrl={async (url) => {
-                      await bridge.openExternalUrl(url);
-                    }}
-                    onQuitApp={async () => {
-                      await bridge.quitApp();
-                    }}
-                    onNotify={pushToast}
-                  />
-                )}
+                  {activeNav === "system-monitor" && (
+                    <SystemMonitorView
+                      state={state}
+                      metrics={metrics}
+                      voiceStatus={voiceStatus}
+                      onRefreshMetrics={async () => {
+                        const next = await bridge.systemMetrics();
+                        setMetrics(next);
+                      }}
+                    />
+                  )}
+
+                  {activeNav === "settings" && (
+                    <SettingsView
+                      state={state}
+                      updateState={updateState}
+                      backups={backups}
+                      onUpdateSettings={async (patch: Partial<AppSettings>) => {
+                        const next = await bridge.updateSettings(patch);
+                        setState(next);
+                      }}
+                      onResetSettings={async () => {
+                        const next = await bridge.resetSettings();
+                        setState(next);
+                        pushToast("warning", "Settings reset to defaults");
+                      }}
+                      onNavigate={setActiveNav}
+                      onAddMemory={async (content, category) => {
+                        const next = await bridge.addMemory(content, category);
+                        setState(next);
+                      }}
+                      onUpdateMemory={async (id, patch) => {
+                        const next = await bridge.updateMemory(id, patch);
+                        setState(next);
+                      }}
+                      onDeleteMemory={async (id) => {
+                        const next = await bridge.deleteMemory(id);
+                        setState(next);
+                      }}
+                      onRestoreConversation={async (id) => {
+                        const next = await bridge.restoreConversation(id);
+                        setState(next);
+                        pushToast("success", "Conversation restored");
+                      }}
+                      onPurgeConversation={async (id) => {
+                        const next = await bridge.purgeConversation(id);
+                        setState(next);
+                        pushToast("info", "Conversation permanently deleted");
+                      }}
+                      onRestoreProject={async (id) => {
+                        const next = await bridge.restoreDeletedProject(id);
+                        setState(next);
+                        pushToast("success", "Project restored");
+                      }}
+                      onCreateBackup={async () => {
+                        await bridge.createBackup("manual");
+                        const next = await bridge.listBackups();
+                        setBackups(next);
+                        pushToast("success", "Manual backup snapshot created");
+                      }}
+                      onRestoreBackup={async (filePath) => {
+                        const next = await bridge.restoreBackup(filePath);
+                        setState(next);
+                        pushToast("success", "Workspace restored from backup");
+                      }}
+                      onCheckUpdates={async () => {
+                        const next = await bridge.checkUpdates();
+                        setUpdateState(next);
+                      }}
+                      onOpenExternalUrl={async (url) => {
+                        await bridge.openExternalUrl(url);
+                      }}
+                      onQuitApp={async () => {
+                        await bridge.quitApp();
+                      }}
+                      onNotify={pushToast}
+                    />
+                  )}
+                </Suspense>
               </motion.div>
             </AnimatePresence>
           </main>

@@ -11,7 +11,14 @@ import {
   XCircle,
 } from "lucide-react";
 import type { SystemMetrics, VoiceEngineStatus } from "../../../../shared/types";
-import { Button, Card, PageHeader, ProgressBar, StatusTag } from "../components/ui/Primitives";
+import {
+  Button,
+  Card,
+  PageHeader,
+  ProgressBar,
+  RadialGauge,
+  StatusTag,
+} from "../components/ui/Primitives";
 import type { DesktopAppState } from "../types";
 
 interface SystemMonitorViewProps {
@@ -48,6 +55,20 @@ export function SystemMonitorView({
 }: SystemMonitorViewProps) {
   const providerList = Object.values(state.providers);
   const runningTasks = state.tasks.filter((t) => t.status === "running");
+  const cpuPercent =
+    metrics?.cpuUsagePercent !== null && metrics?.cpuUsagePercent !== undefined
+      ? metrics.cpuUsagePercent
+      : null;
+  const ramPercent = metrics ? metrics.ramUsagePercent : null;
+  const storageUsedPercent =
+    metrics?.storageFreeBytes !== null &&
+    metrics?.storageFreeBytes !== undefined &&
+    metrics?.storageTotalBytes
+      ? Math.round(
+          ((metrics.storageTotalBytes - metrics.storageFreeBytes) / metrics.storageTotalBytes) *
+            100,
+        )
+      : null;
 
   return (
     <div className="mx-auto max-w-7xl space-y-6 p-6">
@@ -64,31 +85,45 @@ export function SystemMonitorView({
       />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card className="p-5 space-y-3">
-          <div className="flex items-center justify-between text-xs text-[#94A3B8]">
-            <span>CPU Usage</span>
-            <Cpu className="size-4 text-[#38BDF8]" />
+        <Card className="space-y-3 p-5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0 space-y-1">
+              <div className="flex items-center gap-1.5 text-xs text-[#94A3B8]">
+                <Cpu className="size-3.5 text-[#38BDF8]" />
+                <span>CPU Usage</span>
+              </div>
+              <div className="font-mono text-2xl font-bold text-[#E4E7EC] tabular-nums">
+                {cpuPercent !== null ? `${cpuPercent}%` : "Sampling…"}
+              </div>
+            </div>
+            <RadialGauge
+              value={cpuPercent}
+              tone={cpuPercent !== null && cpuPercent > 85 ? "warning" : "cyan"}
+              label="CPU usage gauge"
+            />
           </div>
-          <div className="font-mono text-2xl font-bold text-[#E4E7EC] tabular-nums">
-            {metrics?.cpuUsagePercent !== null && metrics?.cpuUsagePercent !== undefined
-              ? `${metrics.cpuUsagePercent}%`
-              : "Sampling…"}
-          </div>
-          <ProgressBar value={metrics?.cpuUsagePercent ?? 0} label="CPU utilization" />
           <div className="truncate text-xs text-[#64748B]" title={metrics?.cpuModel ?? undefined}>
             {metrics ? `${metrics.cpuCores} cores · ${metrics.cpuModel ?? "CPU"}` : "Unavailable"}
           </div>
         </Card>
 
-        <Card className="p-5 space-y-3">
-          <div className="flex items-center justify-between text-xs text-[#94A3B8]">
-            <span>Memory (RAM)</span>
-            <MemoryStick className="size-4 text-[#38BDF8]" />
+        <Card className="space-y-3 p-5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0 space-y-1">
+              <div className="flex items-center gap-1.5 text-xs text-[#94A3B8]">
+                <MemoryStick className="size-3.5 text-[#38BDF8]" />
+                <span>Memory (RAM)</span>
+              </div>
+              <div className="font-mono text-2xl font-bold text-[#E4E7EC] tabular-nums">
+                {ramPercent !== null ? `${ramPercent}%` : "Unavailable"}
+              </div>
+            </div>
+            <RadialGauge
+              value={ramPercent}
+              tone={ramPercent !== null && ramPercent > 85 ? "warning" : "violet"}
+              label="Memory usage gauge"
+            />
           </div>
-          <div className="font-mono text-2xl font-bold text-[#E4E7EC] tabular-nums">
-            {metrics ? `${metrics.ramUsagePercent}%` : "Unavailable"}
-          </div>
-          <ProgressBar value={metrics?.ramUsagePercent ?? 0} label="Memory utilization" />
           <div className="text-xs text-[#64748B] tabular-nums">
             {metrics
               ? `${formatBytes(metrics.ramUsedBytes)} / ${formatBytes(metrics.ramTotalBytes)}`
@@ -96,7 +131,7 @@ export function SystemMonitorView({
           </div>
         </Card>
 
-        <Card className="p-5 space-y-3">
+        <Card className="space-y-3 p-5">
           <div className="flex items-center justify-between text-xs text-[#94A3B8]">
             <span>Storage Free</span>
             <HardDrive className="size-4 text-[#38BDF8]" />
@@ -104,12 +139,13 @@ export function SystemMonitorView({
           <div className="font-mono text-2xl font-bold text-[#E4E7EC] tabular-nums">
             {formatBytes(metrics?.storageFreeBytes)}
           </div>
+          <ProgressBar value={storageUsedPercent ?? 0} label="Storage capacity used" />
           <div className="text-xs text-[#64748B] tabular-nums">
             Total capacity: {formatBytes(metrics?.storageTotalBytes)}
           </div>
         </Card>
 
-        <Card className="p-5 space-y-3">
+        <Card className="space-y-3 p-5">
           <div className="flex items-center justify-between text-xs text-[#94A3B8]">
             <span>Process RSS &amp; Uptime</span>
             <Activity className="size-4 text-[#38BDF8]" />

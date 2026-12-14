@@ -102,6 +102,11 @@ export function MissionControlView({
     onNotify?.("success", "Task queued in Mission Control", title || agent);
   };
 
+  const runningCount = state.tasks.filter(
+    (t) => t.status === "running" || t.status === "queued",
+  ).length;
+  const completedCount = state.tasks.filter((t) => t.status === "completed").length;
+
   return (
     <div className="mx-auto max-w-7xl space-y-6 p-6">
       <PageHeader
@@ -115,6 +120,33 @@ export function MissionControlView({
           </Button>
         }
       />
+
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <Card variant="inset" className="p-3.5">
+          <div className="text-[11px] text-[#94A3B8]">Total Tasks</div>
+          <div className="mt-1 font-mono text-xl font-bold text-[#E4E7EC] tabular-nums">
+            {state.tasks.length}
+          </div>
+        </Card>
+        <Card variant="inset" className="p-3.5">
+          <div className="text-[11px] text-[#94A3B8]">Active Queue</div>
+          <div className="mt-1 font-mono text-xl font-bold text-[#38BDF8] tabular-nums">
+            {runningCount}
+          </div>
+        </Card>
+        <Card variant="inset" className="p-3.5">
+          <div className="text-[11px] text-[#94A3B8]">Completed</div>
+          <div className="mt-1 font-mono text-xl font-bold text-emerald-300 tabular-nums">
+            {completedCount}
+          </div>
+        </Card>
+        <Card variant="inset" className="p-3.5">
+          <div className="text-[11px] text-[#94A3B8]">Pending Approvals</div>
+          <div className="mt-1 font-mono text-xl font-bold text-amber-200 tabular-nums">
+            {state.approvals.length}
+          </div>
+        </Card>
+      </div>
 
       {state.approvals.length > 0 && (
         <Card variant="highlight" className="space-y-3 p-5">

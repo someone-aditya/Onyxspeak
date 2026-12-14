@@ -761,7 +761,7 @@ export const DesktopFace: React.FC<DesktopFaceProps> = ({
 
   return (
     <div
-      className={`relative w-full h-full overflow-hidden select-none ${
+      className={`relative w-full h-full overflow-hidden select-none onyx-hairline-grid ${
         state === "private" ? "bg-[#0B0714]" : "bg-[#060709]"
       }`}
     >
@@ -772,8 +772,30 @@ export const DesktopFace: React.FC<DesktopFaceProps> = ({
         }}
       />
 
+      {/* Architectural corner reticles */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute top-3 left-3 size-3 border-t border-l border-[#262A33]"
+      />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute top-3 right-3 size-3 border-t border-r border-[#262A33]"
+      />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute bottom-3 left-3 size-3 border-b border-l border-[#262A33]"
+      />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute bottom-3 right-3 size-3 border-b border-r border-[#262A33]"
+      />
+
       <div className="pointer-events-none absolute top-4 left-5 z-10 flex flex-col gap-0.5">
         <div className="flex items-center gap-2 text-xs font-mono tracking-wider text-[#E4E7EC]">
+          <span
+            className="inline-block size-1.5 rounded-full"
+            style={{ backgroundColor: meta.accentHex }}
+          />
           <span>{meta.label}</span>
           <span className="text-[#94A3B8]">·</span>
           <span className="text-[#94A3B8] tabular-nums">
@@ -843,7 +865,7 @@ export const DesktopFace: React.FC<DesktopFaceProps> = ({
             <button
               type="button"
               onClick={() => setHudCollapsed((prev) => !prev)}
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-[#0F1014] border border-[#262A33] text-xs text-[#E2E8F0] hover:border-[#38BDF8]/60 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-[#0F1014]/95 border border-[#262A33] text-xs text-[#E2E8F0] hover:border-[#38BDF8]/60 transition-colors whitespace-nowrap shrink-0"
             >
               <Sliders className="w-3.5 h-3.5 text-[#38BDF8]" />
               <span>{hudCollapsed ? "Customize Face" : "Hide Face Controls"}</span>

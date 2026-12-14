@@ -41,6 +41,13 @@ export function IntegrationsView({
   const [tab, setTab] = useState<"integrations" | "permissions" | "audit">("integrations");
   const [detecting, setDetecting] = useState(false);
   const [launchFeedback, setLaunchFeedback] = useState<string | null>(null);
+  const [auditFilter, setAuditFilter] = useState<"all" | "success" | "failed">("all");
+
+  const filteredAudit = state.auditLog.filter((entry) => {
+    if (auditFilter === "success") return entry.result === "success";
+    if (auditFilter === "failed") return entry.result !== "success";
+    return true;
+  });
 
   const handleDetect = async () => {
     setDetecting(true);
@@ -217,19 +224,48 @@ export function IntegrationsView({
 
       {tab === "audit" && (
         <Card className="p-5">
-          <div className="mb-3 flex items-center gap-2 font-display text-sm font-semibold text-[#E4E7EC]">
-            <Terminal className="size-4 text-[#38BDF8]" />
-            Security &amp; Action Audit Log
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 font-display text-sm font-semibold text-[#E4E7EC]">
+              <Terminal className="size-4 text-[#38BDF8]" />
+              Security &amp; Action Audit Log
+              <span className="font-mono text-xs font-normal text-[#64748B] tabular-nums">
+                ({filteredAudit.length})
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              {(
+                [
+                  { id: "all", label: "All" },
+                  { id: "success", label: "Success" },
+                  { id: "failed", label: "Denied / Failed" },
+                ] as const
+              ).map((opt) => (
+                <Button
+                  key={opt.id}
+                  size="sm"
+                  variant={auditFilter === opt.id ? "accent-outline" : "secondary"}
+                  onClick={() => setAuditFilter(opt.id)}
+                >
+                  {opt.label}
+                </Button>
+              ))}
+            </div>
           </div>
-          {state.auditLog.length === 0 ? (
+          {filteredAudit.length === 0 ? (
             <EmptyState
               icon={<Terminal className="size-4" />}
-              title="No audited actions yet"
-              description="Every permission-gated command, launch, and file operation is logged locally."
+              title={
+                state.auditLog.length === 0 ? "No audited actions yet" : "No matching audit entries"
+              }
+              description={
+                state.auditLog.length === 0
+                  ? "Every permission-gated command, launch, and file operation is logged locally."
+                  : "Change the status filter above to view all recorded actions."
+              }
             />
           ) : (
             <div className="max-h-[520px] space-y-2 overflow-y-auto">
-              {state.auditLog.map((entry) => (
+              {filteredAudit.map((entry) => (
                 <div
                   key={entry.id}
                   className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#262A33] bg-[#060709] px-3 py-2 text-xs"

@@ -108,28 +108,28 @@ export function TopBar({
           state.settings.privateMode ? "bg-[#0B0714]" : "bg-[#0F1014]"
         }`}
       >
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="font-display text-sm font-semibold text-[#E4E7EC] truncate">
-                {currentMeta.title}
-              </span>
-              <span className="hidden text-[#64748B] sm:inline">/</span>
-              <span className="hidden truncate text-xs text-[#94A3B8] sm:inline">
-                {currentMeta.subtitle}
-              </span>
-            </div>
-          </div>
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="hidden font-mono text-[11px] tracking-[0.16em] text-[#64748B] uppercase md:inline">
+            ONYX
+          </span>
+          <span className="hidden text-[#262A33] md:inline">/</span>
+          <span className="font-display text-sm font-semibold text-[#E4E7EC] truncate">
+            {currentMeta.title}
+          </span>
+          <span className="hidden text-[#262A33] sm:inline">/</span>
+          <span className="hidden truncate text-xs text-[#94A3B8] sm:inline">
+            {currentMeta.subtitle}
+          </span>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={onOpenSearch}
-            className="inline-flex h-8 items-center gap-2 rounded-lg border border-[#262A33] bg-[#060709] px-3 text-xs text-[#94A3B8] transition-colors hover:border-[#38BDF8]/55 hover:text-[#E2E8F0]"
+            className="inline-flex h-8 items-center gap-2 rounded-lg border border-[#262A33] bg-[#060709] px-3 text-xs text-[#94A3B8] transition-colors hover:border-[#38BDF8]/55 hover:text-[#E2E8F0] whitespace-nowrap shrink-0"
           >
             <Search className="size-3.5 text-[#38BDF8]" />
-            <span className="hidden sm:inline">Quick Jump…</span>
+            <span className="hidden sm:inline">Quick Jump</span>
             <kbd className="hidden rounded border border-[#262A33] bg-[#171A20] px-1.5 py-0.5 font-mono text-[10px] text-[#94A3B8] md:inline-flex items-center gap-0.5">
               <Command className="size-2.5" />K
             </kbd>
@@ -139,7 +139,7 @@ export function TopBar({
             type="button"
             onClick={() => onNavigate("ai-models")}
             title="Active AI mode & model"
-            className="hidden h-8 items-center gap-2 rounded-lg border border-[#262A33] bg-[#060709] px-2.5 text-xs transition-colors hover:border-[#38BDF8]/55 md:inline-flex"
+            className="hidden h-8 items-center gap-2 rounded-lg border border-[#262A33] bg-[#060709] px-2.5 text-xs transition-colors hover:border-[#38BDF8]/55 md:inline-flex whitespace-nowrap shrink-0"
           >
             {state.settings.operatingMode === "offline" ? (
               <WifiOff className="size-3.5 text-[#A78BFA]" />
@@ -193,7 +193,7 @@ export function TopBar({
             </button>
 
             {notifOpen && (
-              <div className="absolute right-0 mt-2 w-80 rounded-xl border border-[#262A33] bg-[#0F1014] p-3 shadow-2xl">
+              <div className="absolute right-0 mt-2 w-80 rounded-xl border border-[#262A33] bg-[#0F1014] p-3 shadow-2xl onyx-surface-edge">
                 <div className="mb-2 flex items-center justify-between border-b border-[#262A33] pb-2">
                   <span className="font-display text-xs font-semibold text-[#E4E7EC]">
                     Recent Activity
@@ -267,7 +267,7 @@ export function TopBar({
               exit={{ opacity: 0, y: -8, scale: 0.98 }}
               transition={{ duration: 0.12 }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-xl overflow-hidden rounded-xl border border-[#262A33] bg-[#0F1014] shadow-2xl"
+              className="w-full max-w-xl overflow-hidden rounded-xl border border-[#262A33] bg-[#0F1014] shadow-2xl onyx-surface-edge"
             >
               <div className="flex items-center gap-2.5 border-b border-[#262A33] px-4 py-3">
                 <Search className="size-4 text-[#38BDF8]" />

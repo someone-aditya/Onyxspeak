@@ -1,8 +1,27 @@
 import { useMemo, useState } from "react";
-import { CheckCircle2, Download, History, Play, Plus, Sparkles, Trash2, Wand2 } from "lucide-react";
+import {
+  CheckCircle2,
+  Download,
+  History,
+  Monitor,
+  Play,
+  Plus,
+  Smartphone,
+  Sparkles,
+  Tablet,
+  Trash2,
+  Wand2,
+} from "lucide-react";
 import type { CreatorCategory } from "../../../../shared/types";
 import { ConfirmDialog } from "../components/ui/ConfirmDialog";
-import { Button, EmptyState, InlineAlert, Input, Select } from "../components/ui/Primitives";
+import {
+  Button,
+  EmptyState,
+  InlineAlert,
+  Input,
+  Select,
+  StatusTag,
+} from "../components/ui/Primitives";
 import type { ToastItem } from "../components/ui/ToastContainer";
 import { getBridge, type DesktopAppState } from "../types";
 
@@ -18,6 +37,8 @@ const CATEGORIES: Array<{ id: CreatorCategory; label: string }> = [
   { id: "code-project", label: "Code Project" },
   { id: "image", label: "Vector Image" },
 ];
+
+type PreviewViewport = "desktop" | "tablet" | "mobile";
 
 export function CreatorStudioView({
   state,
@@ -37,6 +58,7 @@ export function CreatorStudioView({
   const [aiLoading, setAiLoading] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [previewViewport, setPreviewViewport] = useState<PreviewViewport>("desktop");
 
   const project = activeProjects.find((p) => p.id === selectedId) ?? activeProjects[0] ?? null;
   const fileNames = useMemo(() => (project ? Object.keys(project.files) : []), [project]);
@@ -45,6 +67,9 @@ export function CreatorStudioView({
     selectedFile && project?.files[selectedFile] !== undefined
       ? selectedFile
       : (fileNames[0] ?? "");
+
+  const activeContent = activeFile ? (project?.files[activeFile] ?? "") : "";
+  const activeLineCount = activeContent ? activeContent.split(/\r?\n/).length : 0;
 
   const previewDoc = useMemo(() => {
     if (!project || !project.entryHtmlPath) return null;
@@ -80,15 +105,22 @@ export function CreatorStudioView({
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-[#060709]">
-      <div className="border-b border-[#262A33] bg-[#0F1014] px-6 py-4 space-y-3">
+      <div className="space-y-3 border-b border-[#262A33] bg-[#0F1014] px-6 py-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <div className="font-mono text-[11px] tracking-[0.18em] text-[#38BDF8] uppercase">
-              Creator Studio
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <span className="font-mono text-[11px] tracking-[0.18em] text-[#38BDF8] uppercase">
+                Creator Studio
+              </span>
+              <StatusTag tone="neutral">Local Workspace</StatusTag>
             </div>
             <h1 className="font-display text-xl font-bold text-[#E4E7EC]">
               Build, Preview, Check &amp; Export Real Projects
             </h1>
+            <p className="text-[11px] text-[#94A3B8]">
+              Code, Web, SVG &amp; Document workspaces are powered by your configured AI model.
+              Raster image, audio &amp; video generation backends are not configured.
+            </p>
           </div>
           <form onSubmit={handleCreate} className="flex flex-wrap items-center gap-2">
             <Input
@@ -150,8 +182,9 @@ export function CreatorStudioView({
               ))}
             </Select>
 
-            <div className="mb-2 font-mono text-[10px] tracking-wider text-[#94A3B8] uppercase">
-              Files ({fileNames.length})
+            <div className="mb-2 flex items-center justify-between font-mono text-[10px] tracking-wider text-[#94A3B8] uppercase">
+              <span>Files</span>
+              <span className="tabular-nums text-[#E2E8F0]">{fileNames.length}</span>
             </div>
             <div className="flex-1 space-y-1 overflow-y-auto">
               {fileNames.map((f) => (
@@ -208,8 +241,17 @@ export function CreatorStudioView({
           </div>
 
           <div className="flex min-w-0 flex-col border-r border-[#262A33]">
-            <div className="flex items-center justify-between border-b border-[#262A33] bg-[#0F1014] px-4 py-2 text-xs">
-              <span className="font-mono text-[#E2E8F0]">{activeFile || "No file selected"}</span>
+            <div className="flex items-center justify-between gap-2 border-b border-[#262A33] bg-[#0F1014] px-4 py-2 text-xs">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className="truncate font-mono text-[#E2E8F0]">
+                  {activeFile || "No file selected"}
+                </span>
+                {activeFile && (
+                  <span className="shrink-0 font-mono text-[10px] text-[#64748B] tabular-nums">
+                    {activeLineCount} lines
+                  </span>
+                )}
+              </div>
               {project.history.length > 0 && (
                 <Button
                   size="sm"
@@ -231,7 +273,7 @@ export function CreatorStudioView({
               )}
             </div>
             <textarea
-              value={activeFile ? (project.files[activeFile] ?? "") : ""}
+              value={activeContent}
               onChange={async (e) => {
                 if (!activeFile) return;
                 const next = (await getBridge().updateProjectFile(
@@ -283,19 +325,56 @@ export function CreatorStudioView({
           <div className="flex min-w-0 flex-col bg-[#060709]">
             <div className="flex items-center justify-between gap-2 border-b border-[#262A33] bg-[#0F1014] px-4 py-2 text-xs">
               <span className="flex items-center gap-1.5 font-medium text-[#E2E8F0] whitespace-nowrap">
-                <Play className="size-3.5 text-[#38BDF8]" /> Live Sandboxed Preview
+                <Play className="size-3.5 text-[#38BDF8]" /> Sandboxed Preview
               </span>
-              <span className="truncate font-mono text-[10px] text-[#94A3B8]">
+              <div className="flex items-center gap-1">
+                <Button
+                  size="sm"
+                  variant={previewViewport === "desktop" ? "accent-outline" : "ghost"}
+                  onClick={() => setPreviewViewport("desktop")}
+                  aria-label="Desktop viewport"
+                  title="Desktop viewport (100%)"
+                >
+                  <Monitor className="size-3.5" />
+                </Button>
+                <Button
+                  size="sm"
+                  variant={previewViewport === "tablet" ? "accent-outline" : "ghost"}
+                  onClick={() => setPreviewViewport("tablet")}
+                  aria-label="Tablet viewport"
+                  title="Tablet viewport (768px)"
+                >
+                  <Tablet className="size-3.5" />
+                </Button>
+                <Button
+                  size="sm"
+                  variant={previewViewport === "mobile" ? "accent-outline" : "ghost"}
+                  onClick={() => setPreviewViewport("mobile")}
+                  aria-label="Mobile viewport"
+                  title="Mobile viewport (390px)"
+                >
+                  <Smartphone className="size-3.5" />
+                </Button>
+              </div>
+              <span className="hidden truncate font-mono text-[10px] text-[#94A3B8] xl:inline">
                 {project.rootPath}
               </span>
             </div>
             {previewDoc ? (
-              <iframe
-                title="Creator Studio Preview"
-                sandbox="allow-scripts"
-                srcDoc={previewDoc}
-                className="flex-1 bg-[#060709]"
-              />
+              <div className="flex flex-1 items-stretch justify-center overflow-auto bg-[#060709] p-2">
+                <iframe
+                  title="Creator Studio Preview"
+                  sandbox="allow-scripts"
+                  srcDoc={previewDoc}
+                  className={`h-full rounded-lg border border-[#262A33] bg-[#060709] transition-all duration-200 ${
+                    previewViewport === "mobile"
+                      ? "w-[390px] max-w-full"
+                      : previewViewport === "tablet"
+                        ? "w-[768px] max-w-full"
+                        : "w-full"
+                  }`}
+                />
+              </div>
             ) : (
               <div className="p-6 text-xs text-[#94A3B8]">
                 This project category ({project.category}) has no HTML/SVG entry preview. Edit files

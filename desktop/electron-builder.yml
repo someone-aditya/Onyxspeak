@@ -40,6 +40,8 @@ nsis:
 mac:
   category: public.app-category.productivity
   icon: resources/icon.png
+  identity: null
+  forceCodeSigning: false
   hardenedRuntime: true
   gatekeeperAssess: false
   minimumSystemVersion: "12.0"
