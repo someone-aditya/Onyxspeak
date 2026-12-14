@@ -17,6 +17,10 @@ import {
   Wifi,
   WifiOff,
 } from "lucide-react";
+import {
+  normalizeDesktopAppState,
+  normalizeLocalRuntimes,
+} from "../../../../shared/state-normalizer";
 import type {
   AppSettings,
   LocalRuntimeDiagnostic,
@@ -58,8 +62,8 @@ const STEPS = [
 ] as const;
 
 export function SetupWizard({
-  state,
-  localRuntimes,
+  state: rawState,
+  localRuntimes: rawLocalRuntimes,
   onUpdateSettings,
   onSaveApiKey,
   onTestProvider,
@@ -68,72 +72,125 @@ export function SetupWizard({
   onComplete,
   onSkip,
 }: SetupWizardProps) {
+  const safeState = normalizeDesktopAppState(rawState);
+  const safeRuntimes = rawLocalRuntimes ? normalizeLocalRuntimes(rawLocalRuntimes) : null;
+
   const [step, setStep] = useState(0);
-  const [mode, setMode] = useState<OperatingMode>(state.settings.operatingMode);
+  const [mode, setMode] = useState<OperatingMode>(safeState.settings.operatingMode);
   const [selectedProvider, setSelectedProvider] = useState<ProviderId>(
-    state.settings.activeProviderId,
+    safeState.settings.activeProviderId,
   );
   const [apiKeyDraft, setApiKeyDraft] = useState("");
   const [testFeedback, setTestFeedback] = useState<string | null>(null);
+  const [wizardError, setWizardError] = useState<string | null>(null);
+  const [testingKey, setTestingKey] = useState(false);
   const [probing, setProbing] = useState(false);
-  const [modelDraft, setModelDraft] = useState(state.settings.activeModelId);
-  const [ttsEnabled, setTtsEnabled] = useState(state.settings.voice.ttsEnabled);
-  const [bargeIn, setBargeIn] = useState(state.settings.voice.bargeInEnabled);
-  const [memoryEnabled, setMemoryEnabled] = useState(state.settings.memoryEnabled);
+  const [savingStep, setSavingStep] = useState(false);
+  const [completing, setCompleting] = useState(false);
+  const [modelDraft, setModelDraft] = useState(safeState.settings.activeModelId);
+  const [ttsEnabled, setTtsEnabled] = useState(safeState.settings.voice.ttsEnabled);
+  const [bargeIn, setBargeIn] = useState(safeState.settings.voice.bargeInEnabled);
+  const [memoryEnabled, setMemoryEnabled] = useState(safeState.settings.memoryEnabled);
 
-  const activeProvider = state.providers[selectedProvider];
-  const cachedModels = state.cachedModels[selectedProvider] ?? [];
+  const activeProvider = safeState.providers[selectedProvider] ?? safeState.providers.ollama;
+  const cachedModels = safeState.cachedModels[selectedProvider] ?? [];
 
   const handleModeSelect = async (nextMode: OperatingMode) => {
+    setWizardError(null);
     setMode(nextMode);
     const nextProvider: ProviderId =
       nextMode === "offline" && activeProvider.kind === "cloud" ? "ollama" : selectedProvider;
     setSelectedProvider(nextProvider);
-    await onUpdateSettings({
-      operatingMode: nextMode,
-      activeProviderId: nextProvider,
-    });
+    const nextProviderConfig = safeState.providers[nextProvider] ?? safeState.providers.ollama;
+    if (nextMode === "offline" && activeProvider.kind === "cloud") {
+      setModelDraft(nextProviderConfig.defaultModel);
+    }
+    try {
+      await onUpdateSettings({
+        operatingMode: nextMode,
+        activeProviderId: nextProvider,
+      });
+    } catch (err) {
+      setWizardError(
+        err instanceof Error ? err.message : "Could not save operating mode selection.",
+      );
+    }
   };
 
   const handleSaveAndTestKey = async () => {
     setTestFeedback(null);
-    if (apiKeyDraft.trim()) {
-      const saveRes = await onSaveApiKey(selectedProvider, apiKeyDraft.trim());
-      if (!saveRes.ok) {
-        setTestFeedback(saveRes.error || "Could not save key.");
-        return;
+    setWizardError(null);
+    setTestingKey(true);
+    try {
+      if (apiKeyDraft.trim()) {
+        const saveRes = await onSaveApiKey(selectedProvider, apiKeyDraft.trim());
+        if (!saveRes.ok) {
+          setTestFeedback(saveRes.error || "Could not save key.");
+          return;
+        }
+        setApiKeyDraft("");
       }
-      setApiKeyDraft("");
+      const res = await onTestProvider(selectedProvider);
+      setTestFeedback(res.message);
+    } catch (err) {
+      setTestFeedback(err instanceof Error ? err.message : "Connection test failed.");
+    } finally {
+      setTestingKey(false);
     }
-    const res = await onTestProvider(selectedProvider);
-    setTestFeedback(res.message);
   };
 
   const handleProbe = async () => {
     setProbing(true);
+    setWizardError(null);
     try {
       await onProbeLocalRuntimes();
+    } catch (err) {
+      setWizardError(
+        err instanceof Error
+          ? err.message
+          : "Local runtime probe failed. Check whether Ollama or LM Studio is running.",
+      );
     } finally {
       setProbing(false);
     }
   };
 
   const handleStepForward = async () => {
-    if (step === 2) {
-      await onUpdateSettings({ operatingMode: mode, activeProviderId: selectedProvider });
-    } else if (step === 4 && modelDraft.trim()) {
-      await onUpdateSettings({
-        activeProviderId: selectedProvider,
-        activeModelId: modelDraft.trim(),
-      });
-    } else if (step === 5) {
-      await onUpdateSettings({
-        voice: { ...state.settings.voice, ttsEnabled, bargeInEnabled: bargeIn },
-      });
-    } else if (step === 6) {
-      await onUpdateSettings({ memoryEnabled });
+    setWizardError(null);
+    setSavingStep(true);
+    try {
+      if (step === 2) {
+        await onUpdateSettings({ operatingMode: mode, activeProviderId: selectedProvider });
+      } else if (step === 4 && modelDraft.trim()) {
+        await onUpdateSettings({
+          activeProviderId: selectedProvider,
+          activeModelId: modelDraft.trim(),
+        });
+      } else if (step === 5) {
+        await onUpdateSettings({
+          voice: { ...safeState.settings.voice, ttsEnabled, bargeInEnabled: bargeIn },
+        });
+      } else if (step === 6) {
+        await onUpdateSettings({ memoryEnabled });
+      }
+      setStep((s) => Math.min(STEPS.length - 1, s + 1));
+    } catch (err) {
+      setWizardError(err instanceof Error ? err.message : "Could not save step configuration.");
+    } finally {
+      setSavingStep(false);
     }
-    setStep((s) => Math.min(STEPS.length - 1, s + 1));
+  };
+
+  const handleFinish = async (action: () => Promise<void>) => {
+    setWizardError(null);
+    setCompleting(true);
+    try {
+      await action();
+    } catch (err) {
+      setWizardError(err instanceof Error ? err.message : "Could not complete initial setup.");
+    } finally {
+      setCompleting(false);
+    }
   };
 
   return (
@@ -147,7 +204,12 @@ export function SetupWizard({
               Step {step + 1} / {STEPS.length} · {STEPS[step]}
             </StatusTag>
           </div>
-          <Button variant="ghost" size="sm" onClick={() => void onSkip()}>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={completing || savingStep}
+            onClick={() => void handleFinish(onSkip)}
+          >
             Skip optional setup
           </Button>
         </div>
@@ -165,7 +227,7 @@ export function SetupWizard({
               key={label}
               type="button"
               onClick={() => idx <= step && setStep(idx)}
-              disabled={idx > step}
+              disabled={idx > step || savingStep || completing}
               title={label}
               className={`h-1.5 rounded-full transition-colors ${
                 idx <= step ? "bg-[#38BDF8] cursor-pointer" : "bg-[#262A33] cursor-default"
@@ -175,6 +237,14 @@ export function SetupWizard({
         </div>
 
         <div className="min-h-[390px] p-6 sm:p-8">
+          {wizardError && (
+            <div className="mb-5">
+              <InlineAlert tone="error" onDismiss={() => setWizardError(null)}>
+                {wizardError}
+              </InlineAlert>
+            </div>
+          )}
+
           <AnimatePresence mode="wait">
             <motion.div
               key={step}
@@ -202,7 +272,7 @@ export function SetupWizard({
                     <LazyDesktopFace
                       state="idle"
                       speechAmplitude={0}
-                      customization={state.settings.faceCustomization}
+                      customization={safeState.settings.faceCustomization}
                       compact
                       interactiveControls={false}
                     />
@@ -310,7 +380,7 @@ export function SetupWizard({
                   </h2>
 
                   <div className="flex flex-wrap gap-2">
-                    {Object.values(state.providers)
+                    {Object.values(safeState.providers)
                       .filter((p) => (mode === "offline" ? p.kind === "local" : true))
                       .map((p) => (
                         <Button
@@ -321,6 +391,7 @@ export function SetupWizard({
                             setSelectedProvider(p.id);
                             setModelDraft(p.defaultModel);
                             setTestFeedback(null);
+                            setWizardError(null);
                           }}
                         >
                           {p.name}
@@ -332,7 +403,7 @@ export function SetupWizard({
                     <Card variant="inset" className="p-5 space-y-3">
                       <div className="text-xs text-[#94A3B8]">
                         API keys are encrypted in your OS credential vault (
-                        {state.vaultStatus.backendName}).
+                        {safeState.vaultStatus.backendName}).
                       </div>
                       <div className="flex flex-wrap gap-2">
                         <Input
@@ -346,7 +417,11 @@ export function SetupWizard({
                           }
                           className="flex-1 bg-[#0F1014]"
                         />
-                        <Button variant="primary" onClick={() => void handleSaveAndTestKey()}>
+                        <Button
+                          variant="primary"
+                          loading={testingKey}
+                          onClick={() => void handleSaveAndTestKey()}
+                        >
                           Save &amp; Test
                         </Button>
                       </div>
@@ -386,16 +461,25 @@ export function SetupWizard({
                           LM Studio Official Website <ExternalLink className="size-3" />
                         </button>
                       </div>
-                      {localRuntimes && (
+                      {safeRuntimes ? (
                         <div className="rounded border border-[#262A33] bg-[#0F1014] p-2.5 font-mono text-[11px] text-[#94A3B8]">
                           Ollama:{" "}
-                          {localRuntimes.ollama.connected
-                            ? `Running (${localRuntimes.ollama.models.length} models)`
-                            : "Offline"}{" "}
+                          {safeRuntimes.ollama.connected
+                            ? `Running (${safeRuntimes.ollama.models.length} models)`
+                            : safeRuntimes.ollama.error
+                              ? `Offline (${safeRuntimes.ollama.error})`
+                              : "Offline"}{" "}
                           · LM Studio:{" "}
-                          {localRuntimes.lmstudio.connected
-                            ? `Running (${localRuntimes.lmstudio.models.length} models)`
-                            : "Offline"}
+                          {safeRuntimes.lmstudio.connected
+                            ? `Running (${safeRuntimes.lmstudio.models.length} models)`
+                            : safeRuntimes.lmstudio.error
+                              ? `Offline (${safeRuntimes.lmstudio.error})`
+                              : "Offline"}
+                        </div>
+                      ) : (
+                        <div className="rounded border border-[#262A33] bg-[#0F1014] p-2.5 font-mono text-[11px] text-[#94A3B8]">
+                          Local runtime status not checked yet. Click Check Runtime to probe Ollama
+                          or LM Studio on localhost.
                         </div>
                       )}
                     </Card>
@@ -566,7 +650,12 @@ export function SetupWizard({
                     You can adjust providers, pull local Ollama models, customize the 3D digital
                     face, or re-run setup anytime in Settings.
                   </p>
-                  <Button variant="primary" size="lg" onClick={() => void onComplete()}>
+                  <Button
+                    variant="primary"
+                    size="lg"
+                    loading={completing}
+                    onClick={() => void handleFinish(onComplete)}
+                  >
                     <Sparkles className="size-4" />
                     Open ONYX Desktop Dashboard
                   </Button>
@@ -579,18 +668,27 @@ export function SetupWizard({
         <div className="flex items-center justify-between border-t border-[#262A33] bg-[#060709] px-6 py-4">
           <Button
             variant="secondary"
-            disabled={step === 0}
+            disabled={step === 0 || savingStep || completing}
             onClick={() => setStep((s) => Math.max(0, s - 1))}
           >
             <ArrowLeft className="size-3.5" /> Back
           </Button>
 
           {step < STEPS.length - 1 ? (
-            <Button variant="primary" onClick={() => void handleStepForward()}>
+            <Button
+              variant="primary"
+              loading={savingStep}
+              disabled={completing}
+              onClick={() => void handleStepForward()}
+            >
               Next <ArrowRight className="size-3.5" />
             </Button>
           ) : (
-            <Button variant="primary" onClick={() => void onComplete()}>
+            <Button
+              variant="primary"
+              loading={completing}
+              onClick={() => void handleFinish(onComplete)}
+            >
               <HardDrive className="size-3.5" /> Enter Dashboard
             </Button>
           )}

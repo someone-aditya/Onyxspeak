@@ -1,4 +1,10 @@
 import type { OnyxDesktopBridge } from "../preload/index";
+import {
+  normalizeDesktopAppState,
+  normalizeLocalRuntimes,
+  type NormalizedDesktopAppState,
+  type NormalizedLocalRuntimes,
+} from "../../../shared/state-normalizer";
 import type {
   AppSettings,
   AuditLogEntry,
@@ -16,7 +22,7 @@ import type {
   TaskItem,
 } from "../../../shared/types";
 
-export interface DesktopAppState {
+export interface DesktopAppState extends NormalizedDesktopAppState {
   version: number;
   settings: AppSettings;
   providers: Record<ProviderId, ProviderConfig>;
@@ -31,7 +37,15 @@ export interface DesktopAppState {
   integrations: IntegrationPlugin[];
   notifications: NotificationItem[];
   vaultStatus: { encryptionAvailable: boolean; backendName: string };
-  cachedModels: Partial<Record<ProviderId, ModelInfo[]>>;
+  cachedModels: Record<ProviderId, ModelInfo[]>;
+}
+
+export function normalizeRendererState(raw: unknown): DesktopAppState {
+  return normalizeDesktopAppState(raw);
+}
+
+export function normalizeRendererLocalRuntimes(raw: unknown): NormalizedLocalRuntimes {
+  return normalizeLocalRuntimes(raw);
 }
 
 declare global {

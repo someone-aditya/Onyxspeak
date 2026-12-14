@@ -59,11 +59,11 @@ export class ProviderManager {
   }
 
   syncKeyFlags(): ProviderConfig[] {
-    const snap = this.db.getSnapshot();
     const updated = this.db.update((draft) => {
       for (const id of Object.keys(draft.providers) as ProviderId[]) {
-        if (draft.providers[id].kind === "cloud") {
-          draft.providers[id].hasApiKey = this.vault.hasKey(id);
+        const provider = draft.providers[id];
+        if (provider && provider.kind === "cloud") {
+          provider.hasApiKey = this.vault.hasKey(id);
         }
       }
     });
@@ -75,9 +75,11 @@ export class ProviderManager {
     lmstudio: LocalRuntimeDiagnostic;
   }> {
     const snap = this.db.getSnapshot();
+    const ollamaEndpoint = snap.providers.ollama?.endpoint || "http://127.0.0.1:11434";
+    const lmstudioEndpoint = snap.providers.lmstudio?.endpoint || "http://127.0.0.1:1234/v1";
     const [ollama, lmstudio] = await Promise.all([
-      probeOllamaRuntime(snap.providers.ollama.endpoint),
-      probeLmStudioRuntime(snap.providers.lmstudio.endpoint),
+      probeOllamaRuntime(ollamaEndpoint),
+      probeLmStudioRuntime(lmstudioEndpoint),
     ]);
     this.modelsCache.ollama = ollama.models;
     this.modelsCache.lmstudio = lmstudio.models;

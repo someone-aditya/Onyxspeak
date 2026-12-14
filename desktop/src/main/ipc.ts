@@ -19,20 +19,28 @@ export function registerIpcHandlers(
 ): void {
   ipcMain.handle("onyx:getState", () => backend.getState());
 
-  ipcMain.handle("onyx:updateSettings", (_e, patch) => {
-    const next = backend.updateSettings(patch ?? {});
-    if (typeof patch?.background?.launchAtStartup === "boolean") {
-      try {
-        app.setLoginItemSettings({ openAtLogin: patch.background.launchAtStartup });
-      } catch {
-        // Unsupported on non-packaged Linux
+  ipcMain.handle("onyx:updateSettings", (_e, rawPatch) => {
+    const patch =
+      rawPatch && typeof rawPatch === "object" && !Array.isArray(rawPatch)
+        ? (rawPatch as Record<string, unknown>)
+        : {};
+    const next = backend.updateSettings(patch);
+    const bg = patch["background"];
+    if (bg && typeof bg === "object" && !Array.isArray(bg)) {
+      const bgRec = bg as Record<string, unknown>;
+      if (typeof bgRec["launchAtStartup"] === "boolean") {
+        try {
+          app.setLoginItemSettings({ openAtLogin: bgRec["launchAtStartup"] });
+        } catch {
+          // Unsupported on non-packaged Linux
+        }
       }
-    }
-    if (typeof patch?.background?.showFloatingFace === "boolean") {
-      windows.toggleFloatingFace(patch.background.showFloatingFace);
-    }
-    if (typeof patch?.background?.floatingAlwaysOnTop === "boolean") {
-      windows.setFloatingAlwaysOnTop(patch.background.floatingAlwaysOnTop);
+      if (typeof bgRec["showFloatingFace"] === "boolean") {
+        windows.toggleFloatingFace(bgRec["showFloatingFace"]);
+      }
+      if (typeof bgRec["floatingAlwaysOnTop"] === "boolean") {
+        windows.setFloatingAlwaysOnTop(bgRec["floatingAlwaysOnTop"]);
+      }
     }
     return next;
   });
@@ -365,13 +373,14 @@ export function registerIpcHandlers(
         requireConfirmation: z.boolean().optional(),
       })
       .parse(raw);
-    return backend.db.update((draft) => {
+    backend.db.update((draft) => {
       const target = draft.permissions.find((p) => p.key === parsed.key);
       if (!target) return;
       if (parsed.enabled !== undefined) target.enabled = parsed.enabled;
       if (parsed.requireConfirmation !== undefined)
         target.requireConfirmation = parsed.requireConfirmation;
     });
+    return backend.getState();
   });
 
   ipcMain.handle("onyx:systemMetrics", () => backend.systemMonitor.sample(backend.db.dataDir));

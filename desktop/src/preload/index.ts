@@ -1,20 +1,54 @@
 import { contextBridge, ipcRenderer } from "electron";
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function assertValidStatePayload<T>(raw: T): T {
+  if (!isRecord(raw) || !isRecord(raw["settings"]) || !isRecord(raw["providers"])) {
+    throw new Error("ONYX IPC returned an incomplete desktop state payload.");
+  }
+  if (!isRecord(raw["cachedModels"])) {
+    (raw as Record<string, unknown>)["cachedModels"] = {};
+  }
+  if (!isRecord(raw["vaultStatus"])) {
+    (raw as Record<string, unknown>)["vaultStatus"] = {
+      encryptionAvailable: false,
+      backendName: "OS Keyring",
+    };
+  }
+  return raw;
+}
+
+function assertValidLocalRuntimesPayload<T>(raw: T): T {
+  if (!isRecord(raw) || !isRecord(raw["ollama"]) || !isRecord(raw["lmstudio"])) {
+    throw new Error("ONYX IPC returned an incomplete local runtime diagnostic payload.");
+  }
+  return raw;
+}
+
+async function invokeState(channel: string, arg?: unknown) {
+  const res =
+    arg === undefined ? await ipcRenderer.invoke(channel) : await ipcRenderer.invoke(channel, arg);
+  return assertValidStatePayload(res);
+}
+
 const onyxDesktopBridge = {
-  getState: () => ipcRenderer.invoke("onyx:getState"),
-  updateSettings: (patch: unknown) => ipcRenderer.invoke("onyx:updateSettings", patch),
-  resetSettings: () => ipcRenderer.invoke("onyx:resetSettings"),
+  getState: () => invokeState("onyx:getState"),
+  updateSettings: (patch: unknown) => invokeState("onyx:updateSettings", patch),
+  resetSettings: () => invokeState("onyx:resetSettings"),
   updateProvider: (providerId: string, patch: unknown) =>
-    ipcRenderer.invoke("onyx:updateProvider", { providerId, patch }),
+    invokeState("onyx:updateProvider", { providerId, patch }),
   saveApiKey: (providerId: string, apiKey: string) =>
     ipcRenderer.invoke("onyx:saveApiKey", { providerId, apiKey }),
-  deleteApiKey: (providerId: string) => ipcRenderer.invoke("onyx:deleteApiKey", providerId),
+  deleteApiKey: (providerId: string) => invokeState("onyx:deleteApiKey", providerId),
   testProvider: (providerId: string) => ipcRenderer.invoke("onyx:testProvider", providerId),
   refreshModels: (providerId: string) => ipcRenderer.invoke("onyx:refreshModels", providerId),
-  probeLocalRuntimes: () => ipcRenderer.invoke("onyx:probeLocalRuntimes"),
+  probeLocalRuntimes: async () =>
+    assertValidLocalRuntimesPayload(await ipcRenderer.invoke("onyx:probeLocalRuntimes")),
   getOllamaCatalog: () => ipcRenderer.invoke("onyx:getOllamaCatalog"),
   getDiskSpace: () => ipcRenderer.invoke("onyx:getDiskSpace"),
-  pullOllamaModel: (modelId: string) => ipcRenderer.invoke("onyx:pullOllamaModel", modelId),
+  pullOllamaModel: (modelId: string) => invokeState("onyx:pullOllamaModel", modelId),
   cancelOllamaPull: (modelId: string) => ipcRenderer.invoke("onyx:cancelOllamaPull", modelId),
   onOllamaPullProgress: (cb: (progress: unknown) => void) => {
     const handler = (_e: unknown, data: unknown) => cb(data);
@@ -24,11 +58,17 @@ const onyxDesktopBridge = {
   createConversation: (title?: string, projectId?: string | null) =>
     ipcRenderer.invoke("onyx:createConversation", { title, projectId }),
   renameConversation: (id: string, title: string) =>
-    ipcRenderer.invoke("onyx:renameConversation", { id, title }),
-  deleteConversation: (id: string) => ipcRenderer.invoke("onyx:deleteConversation", id),
-  restoreConversation: (id: string) => ipcRenderer.invoke("onyx:restoreConversation", id),
-  purgeConversation: (id: string) => ipcRenderer.invoke("onyx:purgeConversation", id),
-  sendChat: (payload: unknown) => ipcRenderer.invoke("onyx:sendChat", payload),
+    invokeState("onyx:renameConversation", { id, title }),
+  deleteConversation: (id: string) => invokeState("onyx:deleteConversation", id),
+  restoreConversation: (id: string) => invokeState("onyx:restoreConversation", id),
+  purgeConversation: (id: string) => invokeState("onyx:purgeConversation", id),
+  sendChat: async (payload: unknown) => {
+    const res = await ipcRenderer.invoke("onyx:sendChat", payload);
+    if (isRecord(res) && "state" in res) {
+      assertValidStatePayload(res["state"]);
+    }
+    return res;
+  },
   onChatToken: (cb: (data: { conversationId: string; delta: string }) => void) => {
     const handler = (_e: unknown, data: { conversationId: string; delta: string }) => cb(data);
     ipcRenderer.on("onyx:chatToken", handler);
@@ -36,42 +76,46 @@ const onyxDesktopBridge = {
   },
   stopGeneration: (requestId?: string) => ipcRenderer.invoke("onyx:stopGeneration", requestId),
   addMemory: (content: string, category: string, approved = true) =>
-    ipcRenderer.invoke("onyx:addMemory", { content, category, approved }),
-  updateMemory: (id: string, patch: unknown) =>
-    ipcRenderer.invoke("onyx:updateMemory", { id, patch }),
-  deleteMemory: (id: string) => ipcRenderer.invoke("onyx:deleteMemory", id),
-  knowledgeImportDialog: (folder?: string) =>
-    ipcRenderer.invoke("onyx:knowledgeImportDialog", folder),
+    invokeState("onyx:addMemory", { content, category, approved }),
+  updateMemory: (id: string, patch: unknown) => invokeState("onyx:updateMemory", { id, patch }),
+  deleteMemory: (id: string) => invokeState("onyx:deleteMemory", id),
+  knowledgeImportDialog: (folder?: string) => invokeState("onyx:knowledgeImportDialog", folder),
   knowledgeCreateNote: (title: string, content: string, folder?: string) =>
-    ipcRenderer.invoke("onyx:knowledgeCreateNote", { title, content, folder }),
-  knowledgeDelete: (id: string) => ipcRenderer.invoke("onyx:knowledgeDelete", id),
-  knowledgeSummarize: (id: string) => ipcRenderer.invoke("onyx:knowledgeSummarize", id),
-  createTask: (payload: unknown) => ipcRenderer.invoke("onyx:createTask", payload),
-  runTask: (taskId: string) => ipcRenderer.invoke("onyx:runTask", taskId),
-  pauseTask: (taskId: string) => ipcRenderer.invoke("onyx:pauseTask", taskId),
-  cancelTask: (taskId: string) => ipcRenderer.invoke("onyx:cancelTask", taskId),
-  approveTask: (approvalId: string) => ipcRenderer.invoke("onyx:approveTask", approvalId),
-  rejectApproval: (approvalId: string) => ipcRenderer.invoke("onyx:rejectApproval", approvalId),
+    invokeState("onyx:knowledgeCreateNote", { title, content, folder }),
+  knowledgeDelete: (id: string) => invokeState("onyx:knowledgeDelete", id),
+  knowledgeSummarize: (id: string) => invokeState("onyx:knowledgeSummarize", id),
+  createTask: (payload: unknown) => invokeState("onyx:createTask", payload),
+  runTask: (taskId: string) => invokeState("onyx:runTask", taskId),
+  pauseTask: (taskId: string) => invokeState("onyx:pauseTask", taskId),
+  cancelTask: (taskId: string) => invokeState("onyx:cancelTask", taskId),
+  approveTask: (approvalId: string) => invokeState("onyx:approveTask", approvalId),
+  rejectApproval: (approvalId: string) => invokeState("onyx:rejectApproval", approvalId),
   createProject: (name: string, category: string, description: string) =>
-    ipcRenderer.invoke("onyx:createProject", { name, category, description }),
+    invokeState("onyx:createProject", { name, category, description }),
   updateProjectFile: (projectId: string, filePath: string, content: string) =>
-    ipcRenderer.invoke("onyx:updateProjectFile", { projectId, filePath, content }),
+    invokeState("onyx:updateProjectFile", { projectId, filePath, content }),
   generateProjectWithAi: (projectId: string, instruction: string) =>
-    ipcRenderer.invoke("onyx:generateProjectWithAi", { projectId, instruction }),
-  runProjectChecks: (projectId: string) => ipcRenderer.invoke("onyx:runProjectChecks", projectId),
+    invokeState("onyx:generateProjectWithAi", { projectId, instruction }),
+  runProjectChecks: async (projectId: string) => {
+    const res = await ipcRenderer.invoke("onyx:runProjectChecks", projectId);
+    if (isRecord(res) && "state" in res) {
+      assertValidStatePayload(res["state"]);
+    }
+    return res;
+  },
   restoreProjectSnapshot: (projectId: string, snapshotId: string) =>
-    ipcRenderer.invoke("onyx:restoreProjectSnapshot", { projectId, snapshotId }),
+    invokeState("onyx:restoreProjectSnapshot", { projectId, snapshotId }),
   exportProjectZip: (projectId: string) => ipcRenderer.invoke("onyx:exportProjectZip", projectId),
-  deleteProject: (projectId: string) => ipcRenderer.invoke("onyx:deleteProject", projectId),
+  deleteProject: (projectId: string) => invokeState("onyx:deleteProject", projectId),
   restoreDeletedProject: (projectId: string) =>
-    ipcRenderer.invoke("onyx:restoreDeletedProject", projectId),
+    invokeState("onyx:restoreDeletedProject", projectId),
   detectIntegrations: () => ipcRenderer.invoke("onyx:detectIntegrations"),
   toggleIntegration: (id: string, enabled: boolean) =>
     ipcRenderer.invoke("onyx:toggleIntegration", { id, enabled }),
   launchIntegration: (id: string, args?: string[]) =>
     ipcRenderer.invoke("onyx:launchIntegration", { id, args }),
   togglePermission: (key: string, enabled?: boolean, requireConfirmation?: boolean) =>
-    ipcRenderer.invoke("onyx:togglePermission", { key, enabled, requireConfirmation }),
+    invokeState("onyx:togglePermission", { key, enabled, requireConfirmation }),
   systemMetrics: () => ipcRenderer.invoke("onyx:systemMetrics"),
   voiceStatus: () => ipcRenderer.invoke("onyx:voiceStatus"),
   voiceSpeak: (text: string) => ipcRenderer.invoke("onyx:voiceSpeak", text),
@@ -80,12 +124,12 @@ const onyxDesktopBridge = {
   voiceTranscribeWav: (bytes: Uint8Array) => ipcRenderer.invoke("onyx:voiceTranscribeWav", bytes),
   listBackups: () => ipcRenderer.invoke("onyx:listBackups"),
   createBackup: (label?: string) => ipcRenderer.invoke("onyx:createBackup", label),
-  restoreBackup: (filePath: string) => ipcRenderer.invoke("onyx:restoreBackup", filePath),
+  restoreBackup: (filePath: string) => invokeState("onyx:restoreBackup", filePath),
   checkUpdates: () => ipcRenderer.invoke("onyx:checkUpdates"),
   getUpdateState: () => ipcRenderer.invoke("onyx:getUpdateState"),
   openExternalUrl: (url: string) => ipcRenderer.invoke("onyx:openExternalUrl", url),
   copyClipboard: (text: string) => ipcRenderer.invoke("onyx:copyClipboard", text),
-  emergencyStop: () => ipcRenderer.invoke("onyx:emergencyStop"),
+  emergencyStop: () => invokeState("onyx:emergencyStop"),
   quitApp: () => ipcRenderer.invoke("onyx:quitApp"),
 };
 

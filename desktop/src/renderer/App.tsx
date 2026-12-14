@@ -20,7 +20,12 @@ import { InlineAlert, SkeletonBlock } from "./components/ui/Primitives";
 import { OnyxLogo } from "./components/ui/OnyxLogo";
 import { ToastContainer, type ToastItem } from "./components/ui/ToastContainer";
 import { TopBar } from "./components/ui/TopBar";
-import { getBridge, type DesktopAppState } from "./types";
+import {
+  getBridge,
+  normalizeRendererLocalRuntimes,
+  normalizeRendererState,
+  type DesktopAppState,
+} from "./types";
 
 const AiModelsView = lazy(() =>
   import("./views/AiModelsView").then((m) => ({ default: m.AiModelsView })),
@@ -160,6 +165,10 @@ export function App() {
     }, 3600);
   }, []);
 
+  const setNormalizedState = useCallback((raw: unknown) => {
+    setState(normalizeRendererState(raw));
+  }, []);
+
   const refreshAll = useCallback(async () => {
     try {
       const bridge = getBridge();
@@ -173,7 +182,7 @@ export function App() {
           bridge.getOllamaCatalog(),
           bridge.getDiskSpace(),
         ]);
-      const typedState = nextState as DesktopAppState;
+      const typedState = normalizeRendererState(nextState);
       setInitError(null);
       setState(typedState);
       setVoiceStatus(nextVoice);
@@ -278,7 +287,7 @@ export function App() {
           overrideProviderId: options?.overrideProviderId,
           overrideModelId: options?.overrideModelId,
         });
-        setState(res.state);
+        setNormalizedState(res.state);
         if (res.stopped || stopRequestedRef.current) {
           setFaceState("idle");
           pushToast("info", "Response stopped");
@@ -301,7 +310,7 @@ export function App() {
           pushToast("error", "Request did not complete", msg);
         }
         const refreshed = await bridge.getState().catch(() => null);
-        if (refreshed) setState(refreshed);
+        if (refreshed) setNormalizedState(refreshed);
       } finally {
         stopRequestedRef.current = false;
         setStreamingByConversation((prev) => {
@@ -312,7 +321,7 @@ export function App() {
         setIsSending(false);
       }
     },
-    [activeConversationId, pushToast, state?.settings.voice.ttsEnabled],
+    [activeConversationId, pushToast, setNormalizedState, state?.settings.voice.ttsEnabled],
   );
 
   const stopMicCaptureAndTranscribe = useCallback(
@@ -487,7 +496,7 @@ export function App() {
               .updateSettings({
                 background: { ...state.settings.background, showFloatingFace: false },
               })
-              .then(setState);
+              .then(setNormalizedState);
           }}
         />
       </Suspense>
@@ -504,7 +513,7 @@ export function App() {
             localRuntimes={localRuntimes}
             onUpdateSettings={async (patch) => {
               const next = await bridge.updateSettings(patch);
-              setState(next as DesktopAppState);
+              setNormalizedState(next);
             }}
             onSaveApiKey={async (id, key) => {
               const res = await bridge.saveApiKey(id, key);
@@ -518,7 +527,7 @@ export function App() {
             }}
             onProbeLocalRuntimes={async () => {
               const diag = await bridge.probeLocalRuntimes();
-              setLocalRuntimes(diag);
+              setLocalRuntimes(normalizeRendererLocalRuntimes(diag));
               await refreshAll();
             }}
             onOpenExternalUrl={async (url) => {
@@ -526,13 +535,13 @@ export function App() {
             }}
             onComplete={async () => {
               const next = await bridge.updateSettings({ onboardingCompleted: true });
-              setState(next as DesktopAppState);
+              setNormalizedState(next);
               setActiveNav("home");
               pushToast("success", "ONYX setup complete", "Desktop workspace is ready.");
             }}
             onSkip={async () => {
               const next = await bridge.updateSettings({ onboardingCompleted: true });
-              setState(next as DesktopAppState);
+              setNormalizedState(next);
               setActiveNav("home");
             }}
           />
@@ -561,7 +570,7 @@ export function App() {
           onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
           onEmergencyStop={() => {
             void bridge.emergencyStop().then((next) => {
-              setState(next);
+              setNormalizedState(next);
               setIsSending(false);
               setFaceState("serious");
               pushToast("warning", "Emergency stop triggered", "Paused active tasks & audio.");
@@ -584,7 +593,7 @@ export function App() {
             onTogglePrivateMode={() => {
               const nextPrivate = !state.settings.privateMode;
               void bridge.updateSettings({ privateMode: nextPrivate }).then((next) => {
-                setState(next);
+                setNormalizedState(next);
                 pushToast(
                   nextPrivate ? "info" : "success",
                   nextPrivate ? "Private Mode active" : "Private Mode disabled",
@@ -648,10 +657,10 @@ export function App() {
                               showFloatingFace: !state.settings.background.showFloatingFace,
                             },
                           })
-                          .then(setState)
+                          .then(setNormalizedState)
                       }
                       onUpdateFaceCustomization={(faceCustomization) =>
-                        void bridge.updateSettings({ faceCustomization }).then(setState)
+                        void bridge.updateSettings({ faceCustomization }).then(setNormalizedState)
                       }
                     />
                   )}
@@ -667,7 +676,7 @@ export function App() {
                       }
                       isGenerating={isSending}
                       voiceStatus={voiceStatus}
-                      onRefreshState={setState}
+                      onRefreshState={setNormalizedState}
                       onSelectConversation={setActiveConversationId}
                       onSendPrompt={handleSendPrompt}
                       onStopGeneration={() => {
@@ -690,7 +699,7 @@ export function App() {
                   {activeNav === "mission-control" && (
                     <MissionControlView
                       state={state}
-                      onRefreshState={setState}
+                      onRefreshState={setNormalizedState}
                       onNotify={pushToast}
                     />
                   )}
@@ -698,7 +707,7 @@ export function App() {
                   {activeNav === "creator-studio" && (
                     <CreatorStudioView
                       state={state}
-                      onRefreshState={setState}
+                      onRefreshState={setNormalizedState}
                       onNotify={pushToast}
                     />
                   )}
@@ -706,7 +715,7 @@ export function App() {
                   {activeNav === "knowledge-library" && (
                     <KnowledgeLibraryView
                       state={state}
-                      onRefreshState={setState}
+                      onRefreshState={setNormalizedState}
                       onNotify={pushToast}
                     />
                   )}
@@ -738,7 +747,7 @@ export function App() {
                           enabled,
                           requireConfirmation,
                         );
-                        setState(next);
+                        setNormalizedState(next);
                       }}
                     />
                   )}
@@ -760,12 +769,12 @@ export function App() {
                             ? { autoAllowLocalFallback }
                             : {}),
                         });
-                        setState(next);
+                        setNormalizedState(next);
                         pushToast("info", `Operating mode set to ${operatingMode.toUpperCase()}`);
                       }}
                       onUpdateProvider={async (id, patch) => {
                         const next = await bridge.updateProvider(id, patch);
-                        setState(next);
+                        setNormalizedState(next);
                       }}
                       onSaveApiKey={async (id, key) => {
                         const res = await bridge.saveApiKey(id, key);
@@ -774,7 +783,7 @@ export function App() {
                       }}
                       onDeleteApiKey={async (id) => {
                         const next = await bridge.deleteApiKey(id);
-                        setState(next);
+                        setNormalizedState(next);
                         pushToast("info", `API key deleted for ${id}`);
                       }}
                       onTestProvider={async (id) => {
@@ -788,12 +797,12 @@ export function App() {
                       }}
                       onProbeLocalRuntimes={async () => {
                         const diag = await bridge.probeLocalRuntimes();
-                        setLocalRuntimes(diag);
+                        setLocalRuntimes(normalizeRendererLocalRuntimes(diag));
                         await refreshAll();
                       }}
                       onPullOllamaModel={async (modelId) => {
                         const next = await bridge.pullOllamaModel(modelId);
-                        setState(next as DesktopAppState);
+                        setNormalizedState(next);
                         await refreshAll();
                         pushToast("success", "Ollama model installed", modelId);
                       }}
@@ -806,7 +815,7 @@ export function App() {
                           activeProviderId: providerId,
                           activeModelId: modelId,
                         });
-                        setState(next);
+                        setNormalizedState(next);
                         pushToast("success", "Active model updated", `${providerId} / ${modelId}`);
                       }}
                       onToggleFavoriteModel={async (providerId, modelId) => {
@@ -816,7 +825,7 @@ export function App() {
                           ? state.settings.favoriteModelKeys.filter((k) => k !== key)
                           : [...state.settings.favoriteModelKeys, key];
                         const next = await bridge.updateSettings({ favoriteModelKeys: nextKeys });
-                        setState(next);
+                        setNormalizedState(next);
                       }}
                       onOpenExternalUrl={async (url) => {
                         await bridge.openExternalUrl(url);
@@ -843,39 +852,39 @@ export function App() {
                       backups={backups}
                       onUpdateSettings={async (patch: Partial<AppSettings>) => {
                         const next = await bridge.updateSettings(patch);
-                        setState(next);
+                        setNormalizedState(next);
                       }}
                       onResetSettings={async () => {
                         const next = await bridge.resetSettings();
-                        setState(next);
+                        setNormalizedState(next);
                         pushToast("warning", "Settings reset to defaults");
                       }}
                       onNavigate={setActiveNav}
                       onAddMemory={async (content, category) => {
                         const next = await bridge.addMemory(content, category);
-                        setState(next);
+                        setNormalizedState(next);
                       }}
                       onUpdateMemory={async (id, patch) => {
                         const next = await bridge.updateMemory(id, patch);
-                        setState(next);
+                        setNormalizedState(next);
                       }}
                       onDeleteMemory={async (id) => {
                         const next = await bridge.deleteMemory(id);
-                        setState(next);
+                        setNormalizedState(next);
                       }}
                       onRestoreConversation={async (id) => {
                         const next = await bridge.restoreConversation(id);
-                        setState(next);
+                        setNormalizedState(next);
                         pushToast("success", "Conversation restored");
                       }}
                       onPurgeConversation={async (id) => {
                         const next = await bridge.purgeConversation(id);
-                        setState(next);
+                        setNormalizedState(next);
                         pushToast("info", "Conversation permanently deleted");
                       }}
                       onRestoreProject={async (id) => {
                         const next = await bridge.restoreDeletedProject(id);
-                        setState(next);
+                        setNormalizedState(next);
                         pushToast("success", "Project restored");
                       }}
                       onCreateBackup={async () => {
@@ -886,7 +895,7 @@ export function App() {
                       }}
                       onRestoreBackup={async (filePath) => {
                         const next = await bridge.restoreBackup(filePath);
-                        setState(next);
+                        setNormalizedState(next);
                         pushToast("success", "Workspace restored from backup");
                       }}
                       onCheckUpdates={async () => {

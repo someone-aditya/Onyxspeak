@@ -1,4 +1,9 @@
 import crypto from "node:crypto";
+import {
+  normalizeDesktopAppState,
+  normalizeProviders,
+  normalizeSettings,
+} from "../../../shared/state-normalizer";
 import type {
   AppSettings,
   CapabilityKey,
@@ -47,51 +52,66 @@ export class OnyxBackend {
 
   getState() {
     const snap = this.db.getSnapshot();
-    return {
+    return normalizeDesktopAppState({
       ...snap,
       vaultStatus: this.vault.getStatus(),
       cachedModels: this.providers.getCachedModels(),
-    };
+    });
   }
 
   updateSettings(patch: Partial<AppSettings>) {
-    return this.db.update((draft) => {
-      draft.settings = {
+    const safePatch =
+      patch && typeof patch === "object" && !Array.isArray(patch)
+        ? patch
+        : ({} as Partial<AppSettings>);
+    this.db.update((draft) => {
+      draft.providers = normalizeProviders(draft.providers);
+      const merged = {
         ...draft.settings,
-        ...patch,
+        ...safePatch,
         faceCustomization: {
           ...draft.settings.faceCustomization,
-          ...(patch.faceCustomization ?? {}),
+          ...(safePatch.faceCustomization && typeof safePatch.faceCustomization === "object"
+            ? safePatch.faceCustomization
+            : {}),
         },
         voice: {
           ...draft.settings.voice,
-          ...(patch.voice ?? {}),
+          ...(safePatch.voice && typeof safePatch.voice === "object" ? safePatch.voice : {}),
         },
         background: {
           ...draft.settings.background,
-          ...(patch.background ?? {}),
+          ...(safePatch.background && typeof safePatch.background === "object"
+            ? safePatch.background
+            : {}),
         },
         shortcuts: {
           ...draft.settings.shortcuts,
-          ...(patch.shortcuts ?? {}),
+          ...(safePatch.shortcuts && typeof safePatch.shortcuts === "object"
+            ? safePatch.shortcuts
+            : {}),
         },
         updates: {
           ...draft.settings.updates,
-          ...(patch.updates ?? {}),
+          ...(safePatch.updates && typeof safePatch.updates === "object" ? safePatch.updates : {}),
         },
       };
+      draft.settings = normalizeSettings(merged, draft.providers);
     });
+    return this.getState();
   }
 
   resetSettings() {
     const defaults = createDefaultSettings();
-    return this.db.update((draft) => {
+    this.db.update((draft) => {
       draft.settings = defaults;
     });
+    return this.getState();
   }
 
   updateProviderConfig(providerId: ProviderId, patch: Partial<ProviderConfig>) {
-    return this.db.update((draft) => {
+    this.db.update((draft) => {
+      draft.providers = normalizeProviders(draft.providers);
       const target = draft.providers[providerId];
       if (!target) return;
       if (typeof patch.enabled === "boolean") target.enabled = patch.enabled;
@@ -103,12 +123,14 @@ export class OnyxBackend {
       }
       target.hasApiKey = target.kind === "cloud" ? this.vault.hasKey(providerId) : false;
     });
+    return this.getState();
   }
 
   saveProviderApiKey(providerId: ProviderId, apiKey: string) {
     const res = this.vault.setKey(providerId, apiKey);
     if (res.ok) {
       this.db.update((draft) => {
+        draft.providers = normalizeProviders(draft.providers);
         draft.providers[providerId].hasApiKey = true;
         draft.providers[providerId].statusMessage =
           "API key saved encrypted. Click Test Connection.";
@@ -127,6 +149,7 @@ export class OnyxBackend {
   deleteProviderApiKey(providerId: ProviderId) {
     this.vault.deleteKey(providerId);
     this.db.update((draft) => {
+      draft.providers = normalizeProviders(draft.providers);
       draft.providers[providerId].hasApiKey = false;
       draft.providers[providerId].status = "unconfigured";
       draft.providers[providerId].statusMessage = "API key removed.";
