@@ -200,7 +200,10 @@ export function SystemMonitorView({
           {voiceStatus ? (
             <div className="space-y-2 text-xs">
               <div className="flex items-center justify-between gap-2 rounded-lg border border-[#262A33] bg-[#060709] px-3 py-2">
-                <span className="text-[#94A3B8]">Local STT ({voiceStatus.sttEngineName})</span>
+                <span className="text-[#94A3B8]">
+                  {voiceStatus.sttMode === "cloud" ? "Cloud STT" : "Local STT"} (
+                  {voiceStatus.sttEngineName})
+                </span>
                 <StatusTag
                   tone={voiceStatus.sttAvailable ? "success" : "warning"}
                   icon={

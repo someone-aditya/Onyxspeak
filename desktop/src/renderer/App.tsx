@@ -26,6 +26,16 @@ import {
   normalizeRendererState,
   type DesktopAppState,
 } from "./types";
+import {
+  buildAudioConstraints,
+  calculateRmsAmplitude,
+  classifyMicrophoneError,
+  downsampleFloat32,
+  encodeWavPcm16,
+  enumerateAudioInputDevices,
+  mergeFloat32Chunks,
+  type AudioInputDeviceInfo,
+} from "./utils/audio-capture";
 
 const AiModelsView = lazy(() =>
   import("./views/AiModelsView").then((m) => ({ default: m.AiModelsView })),
@@ -74,36 +84,6 @@ function WorkspaceSkeleton() {
   );
 }
 
-function encodeWavPcm16(samples: Float32Array, sampleRate: number): Uint8Array {
-  const buffer = new ArrayBuffer(44 + samples.length * 2);
-  const view = new DataView(buffer);
-  const writeString = (offset: number, str: string) => {
-    for (let i = 0; i < str.length; i += 1) {
-      view.setUint8(offset + i, str.charCodeAt(i));
-    }
-  };
-  writeString(0, "RIFF");
-  view.setUint32(4, 36 + samples.length * 2, true);
-  writeString(8, "WAVE");
-  writeString(12, "fmt ");
-  view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true);
-  view.setUint16(22, 1, true);
-  view.setUint32(24, sampleRate, true);
-  view.setUint32(28, sampleRate * 2, true);
-  view.setUint16(32, 2, true);
-  view.setUint16(34, 16, true);
-  writeString(36, "data");
-  view.setUint32(40, samples.length * 2, true);
-  let offset = 44;
-  for (let i = 0; i < samples.length; i += 1) {
-    const clamped = Math.max(-1, Math.min(1, samples[i] ?? 0));
-    view.setInt16(offset, clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff, true);
-    offset += 2;
-  }
-  return new Uint8Array(buffer);
-}
-
 const VALID_SECTIONS = new Set<NavSectionId>([
   "home",
   "assistant",
@@ -146,6 +126,14 @@ export function App() {
     {},
   );
   const [isSending, setIsSending] = useState(false);
+  const [isTranscribing, setIsTranscribing] = useState(false);
+  const [micDevices, setMicDevices] = useState<AudioInputDeviceInfo[]>([]);
+  const [voiceTranscript, setVoiceTranscript] = useState<{
+    id: string;
+    text: string;
+    engine: string;
+    mode: "local" | "cloud";
+  } | null>(null);
   const [faceState, setFaceState] = useState<FaceState>("idle");
   const [speechAmplitude, setSpeechAmplitude] = useState(0);
   const [lastError, setLastError] = useState<string | null>(null);
@@ -153,9 +141,13 @@ export function App() {
 
   const micStreamRef = useRef<MediaStream | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
+  const audioSourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
+  const audioProcessorRef = useRef<ScriptProcessorNode | null>(null);
+  const audioGainRef = useRef<GainNode | null>(null);
   const recordedChunksRef = useRef<Float32Array[]>([]);
   const rafRef = useRef<number | null>(null);
   const stopRequestedRef = useRef(false);
+  const micSessionLockRef = useRef(false);
 
   const pushToast = useCallback((tone: ToastItem["tone"], title: string, detail?: string) => {
     const id = crypto.randomUUID();
@@ -224,6 +216,14 @@ export function App() {
       setPullProgress(progress as OllamaPullProgress);
     });
 
+    const handleDeviceChange = () => {
+      void enumerateAudioInputDevices().then((res) => {
+        if (res.supported) setMicDevices(res.devices);
+      });
+    };
+    handleDeviceChange();
+    navigator.mediaDevices?.addEventListener?.("devicechange", handleDeviceChange);
+
     const interval = window.setInterval(async () => {
       try {
         const [m, v] = await Promise.all([bridge.systemMetrics(), bridge.voiceStatus()]);
@@ -237,6 +237,7 @@ export function App() {
     return () => {
       offToken();
       offPull();
+      navigator.mediaDevices?.removeEventListener?.("devicechange", handleDeviceChange);
       window.clearInterval(interval);
     };
   }, [refreshAll]);
@@ -324,89 +325,232 @@ export function App() {
     [activeConversationId, pushToast, setNormalizedState, state?.settings.voice.ttsEnabled],
   );
 
-  const stopMicCaptureAndTranscribe = useCallback(
-    async (convId: string | null) => {
-      const bridge = getBridge();
-      if (rafRef.current !== null) {
-        cancelAnimationFrame(rafRef.current);
-        rafRef.current = null;
-      }
-      const chunks = recordedChunksRef.current;
-      recordedChunksRef.current = [];
-      const sampleRate = audioCtxRef.current?.sampleRate ?? 16000;
+  const refreshMicDevices = useCallback(async () => {
+    const res = await enumerateAudioInputDevices();
+    if (res.supported) {
+      setMicDevices(res.devices);
+    }
+    return res;
+  }, []);
 
-      micStreamRef.current?.getTracks().forEach((t) => t.stop());
+  const cleanupAudioGraph = useCallback(async () => {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    if (audioProcessorRef.current) {
+      audioProcessorRef.current.onaudioprocess = null;
+      try {
+        audioProcessorRef.current.disconnect();
+      } catch {
+        // already disconnected
+      }
+      audioProcessorRef.current = null;
+    }
+    if (audioSourceRef.current) {
+      try {
+        audioSourceRef.current.disconnect();
+      } catch {
+        // already disconnected
+      }
+      audioSourceRef.current = null;
+    }
+    if (audioGainRef.current) {
+      try {
+        audioGainRef.current.disconnect();
+      } catch {
+        // already disconnected
+      }
+      audioGainRef.current = null;
+    }
+    if (micStreamRef.current) {
+      micStreamRef.current.getTracks().forEach((t) => {
+        try {
+          t.stop();
+        } catch {
+          // ignore track stop failures
+        }
+      });
       micStreamRef.current = null;
-      await audioCtxRef.current?.close().catch(() => {});
+    }
+    if (audioCtxRef.current) {
+      const ctx = audioCtxRef.current;
       audioCtxRef.current = null;
+      await ctx.close().catch(() => {});
+    }
+  }, []);
 
-      const updatedStatus = await bridge.voiceSetMicActive(false);
-      setVoiceStatus(updatedStatus);
+  useEffect(() => {
+    return () => {
+      void cleanupAudioGraph();
+    };
+  }, [cleanupAudioGraph]);
+
+  const stopMicCaptureAndTranscribe = useCallback(async () => {
+    if (micSessionLockRef.current) return;
+    micSessionLockRef.current = true;
+    const bridge = getBridge();
+    const chunks = recordedChunksRef.current;
+    recordedChunksRef.current = [];
+    const sampleRate = audioCtxRef.current?.sampleRate ?? 48000;
+
+    try {
+      await cleanupAudioGraph();
+      const updatedStatus = await bridge.voiceSetMicActive(false).catch(() => null);
+      if (updatedStatus) setVoiceStatus(updatedStatus);
       setSpeechAmplitude(0);
-      setFaceState("idle");
 
-      if (chunks.length === 0) return;
-      const totalLen = chunks.reduce((acc, c) => acc + c.length, 0);
-      if (totalLen < sampleRate * 0.25) return;
-      const merged = new Float32Array(totalLen);
-      let offset = 0;
-      for (const c of chunks) {
-        merged.set(c, offset);
-        offset += c.length;
-      }
-      const wavBytes = encodeWavPcm16(merged, sampleRate);
-      const res = await bridge.voiceTranscribeWav(wavBytes);
-      if (!res.ok) {
-        setLastError(res.error || "Local speech transcription failed.");
+      const merged = mergeFloat32Chunks(chunks);
+      if (merged.length < Math.floor(sampleRate * 0.2)) {
+        setFaceState("idle");
+        pushToast(
+          "info",
+          "Recording too short",
+          "Speak for at least half a second while the microphone is active.",
+        );
         return;
       }
-      if (res.text && convId) {
-        await handleSendPrompt(res.text, { conversationId: convId });
+
+      setIsTranscribing(true);
+      setFaceState("thinking");
+
+      const resampled = downsampleFloat32(merged, sampleRate, 16000);
+      const wavBytes = encodeWavPcm16(resampled, 16000);
+      const res = await bridge.voiceTranscribeWav(wavBytes);
+      if (!res.ok) {
+        const errText = res.error || "Speech transcription failed.";
+        setLastError(errText);
+        setFaceState("error");
+        pushToast("error", "Speech transcription failed", errText);
+        return;
       }
-    },
-    [handleSendPrompt],
-  );
+
+      const transcript = res.text.trim();
+      if (!transcript) {
+        setFaceState("idle");
+        pushToast(
+          "info",
+          "No speech detected",
+          "Speak clearly into your microphone and try again.",
+        );
+        return;
+      }
+
+      setVoiceTranscript({
+        id: crypto.randomUUID(),
+        text: transcript,
+        engine: res.engine,
+        mode: res.mode,
+      });
+      setFaceState("happy");
+      window.setTimeout(() => {
+        setFaceState((prev) => (prev === "happy" ? "idle" : prev));
+      }, 1200);
+      pushToast("success", "Speech transcribed", `${res.engine} · Review or edit before sending.`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Speech transcription failed.";
+      setLastError(msg);
+      setFaceState("error");
+      pushToast("error", "Speech transcription failed", msg);
+    } finally {
+      setIsTranscribing(false);
+      micSessionLockRef.current = false;
+    }
+  }, [cleanupAudioGraph, pushToast]);
 
   const handleToggleMic = async () => {
+    if (micSessionLockRef.current || isTranscribing) return;
     const bridge = getBridge();
-    if (voiceStatus?.micActive) {
-      await stopMicCaptureAndTranscribe(activeConversationId);
+    if (voiceStatus?.micActive || micStreamRef.current) {
+      await stopMicCaptureAndTranscribe();
+      return;
+    }
+
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.mediaDevices ||
+      typeof navigator.mediaDevices.getUserMedia !== "function"
+    ) {
+      const msg = "Microphone capture API (navigator.mediaDevices) is unavailable in this window.";
+      setLastError(msg);
+      setFaceState("error");
+      pushToast("error", "Microphone unavailable", msg);
       return;
     }
 
     try {
       setLastError(null);
+      const devCheck = await refreshMicDevices();
+      if (devCheck.supported && devCheck.devices.length === 0) {
+        const msg =
+          "No microphone was detected. Connect a microphone or check Windows Sound input settings and try again.";
+        setLastError(msg);
+        setFaceState("error");
+        pushToast("error", "No microphone connected", msg);
+        return;
+      }
+
       if (voiceStatus?.speaking && state?.settings.voice.bargeInEnabled) {
         await bridge.voiceStopSpeaking();
       }
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+
+      const preferredDeviceId = state?.settings.voice.micDeviceId;
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia(
+          buildAudioConstraints(preferredDeviceId),
+        );
+      } catch (constraintErr) {
+        if (
+          preferredDeviceId &&
+          constraintErr &&
+          typeof constraintErr === "object" &&
+          "name" in constraintErr &&
+          constraintErr.name === "OverconstrainedError"
+        ) {
+          stream = await navigator.mediaDevices.getUserMedia(buildAudioConstraints());
+        } else {
+          throw constraintErr;
+        }
+      }
+
       micStreamRef.current = stream;
       const audioCtx = new AudioContext();
       audioCtxRef.current = audioCtx;
+      if (audioCtx.state === "suspended") {
+        await audioCtx.resume().catch(() => {});
+      }
+
       const source = audioCtx.createMediaStreamSource(stream);
+      audioSourceRef.current = source;
+
       const analyser = audioCtx.createAnalyser();
       analyser.fftSize = 1024;
       source.connect(analyser);
 
       const processor = audioCtx.createScriptProcessor(4096, 1, 1);
+      audioProcessorRef.current = processor;
       recordedChunksRef.current = [];
       processor.onaudioprocess = (e) => {
         const data = e.inputBuffer.getChannelData(0);
         recordedChunksRef.current.push(new Float32Array(data));
       };
+
+      const silentGain = audioCtx.createGain();
+      silentGain.gain.value = 0;
+      audioGainRef.current = silentGain;
+
       source.connect(processor);
-      processor.connect(audioCtx.destination);
+      processor.connect(silentGain);
+      silentGain.connect(audioCtx.destination);
+
+      void refreshMicDevices();
 
       const freqData = new Uint8Array(analyser.frequencyBinCount);
       const pollLevel = () => {
         analyser.getByteTimeDomainData(freqData);
-        let sum = 0;
-        for (let i = 0; i < freqData.length; i += 1) {
-          const v = ((freqData[i] ?? 128) - 128) / 128;
-          sum += v * v;
-        }
-        const rms = Math.sqrt(sum / freqData.length);
-        setSpeechAmplitude(Math.min(1, rms * 4));
+        const rms = calculateRmsAmplitude(freqData);
+        setSpeechAmplitude(rms);
         if (rms > 0.08 && state?.settings.voice.bargeInEnabled) {
           void bridge.voiceStopSpeaking();
         }
@@ -418,12 +562,13 @@ export function App() {
       setVoiceStatus(updatedStatus);
       setFaceState("listening");
     } catch (err) {
-      setLastError(
-        err instanceof Error
-          ? `Microphone unavailable: ${err.message}`
-          : "Microphone access was denied or unavailable.",
-      );
+      await cleanupAudioGraph();
+      const updatedStatus = await bridge.voiceSetMicActive(false).catch(() => null);
+      if (updatedStatus) setVoiceStatus(updatedStatus);
+      const msg = classifyMicrophoneError(err);
+      setLastError(msg);
       setFaceState("error");
+      pushToast("error", "Microphone capture failed", msg);
     }
   };
 
@@ -569,9 +714,12 @@ export function App() {
           onSelect={setActiveNav}
           onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
           onEmergencyStop={() => {
+            recordedChunksRef.current = [];
+            void cleanupAudioGraph();
             void bridge.emergencyStop().then((next) => {
               setNormalizedState(next);
               setIsSending(false);
+              setIsTranscribing(false);
               setFaceState("serious");
               pushToast("warning", "Emergency stop triggered", "Paused active tasks & audio.");
             });
@@ -629,6 +777,8 @@ export function App() {
                       state={state}
                       metrics={metrics}
                       voiceStatus={voiceStatus}
+                      isTranscribing={isTranscribing}
+                      voiceTranscript={voiceTranscript}
                       faceState={faceState}
                       speechAmplitude={speechAmplitude}
                       isSending={isSending}
@@ -675,7 +825,9 @@ export function App() {
                           : ""
                       }
                       isGenerating={isSending}
+                      isTranscribing={isTranscribing}
                       voiceStatus={voiceStatus}
+                      voiceTranscript={voiceTranscript}
                       onRefreshState={setNormalizedState}
                       onSelectConversation={setActiveConversationId}
                       onSendPrompt={handleSendPrompt}
@@ -687,6 +839,7 @@ export function App() {
                         });
                       }}
                       onToggleMic={() => void handleToggleMic()}
+                      onOpenVoiceSettings={() => setActiveNav("settings")}
                       onNavigateCommand={(section) => {
                         if (VALID_SECTIONS.has(section as NavSectionId)) {
                           setActiveNav(section as NavSectionId);
@@ -848,11 +1001,30 @@ export function App() {
                   {activeNav === "settings" && (
                     <SettingsView
                       state={state}
+                      voiceStatus={voiceStatus}
+                      micDevices={micDevices}
                       updateState={updateState}
                       backups={backups}
                       onUpdateSettings={async (patch: Partial<AppSettings>) => {
                         const next = await bridge.updateSettings(patch);
                         setNormalizedState(next);
+                        const v = await bridge.voiceStatus().catch(() => null);
+                        if (v) setVoiceStatus(v);
+                      }}
+                      onRefreshMicDevices={async () => {
+                        await refreshMicDevices();
+                        const v = await bridge.voiceStatus().catch(() => null);
+                        if (v) setVoiceStatus(v);
+                      }}
+                      onSaveSttApiKey={async (target, apiKey) => {
+                        const res = await bridge.saveSttApiKey(target, apiKey);
+                        const v = await bridge.voiceStatus().catch(() => null);
+                        if (v) setVoiceStatus(v);
+                        return res;
+                      }}
+                      onDeleteSttApiKey={async (target) => {
+                        const v = await bridge.deleteSttApiKey(target);
+                        setVoiceStatus(v);
                       }}
                       onResetSettings={async () => {
                         const next = await bridge.resetSettings();

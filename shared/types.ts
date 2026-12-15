@@ -85,6 +85,17 @@ export type NavSectionId =
 
 export type VoiceMode = "conversation" | "dictation" | "command" | "creation";
 
+export type SttProviderId =
+  "auto" | "whisper-local" | "windows-speech" | "openai-whisper" | "gemini";
+
+export interface VoiceTranscriptionResult {
+  ok: boolean;
+  text: string;
+  engine: string;
+  mode: "local" | "cloud";
+  error?: string;
+}
+
 export interface VoiceSettings {
   mode: VoiceMode;
   continuousListening: boolean;
@@ -98,6 +109,11 @@ export interface VoiceSettings {
   backgroundListening: boolean;
   whisperBinaryPath: string;
   whisperModelPath: string;
+  micDeviceId: string;
+  sttProvider: SttProviderId;
+  sttEndpoint: string;
+  sttModel: string;
+  sttLanguage: string;
 }
 
 export interface VoiceEngineStatus {
@@ -107,6 +123,12 @@ export interface VoiceEngineStatus {
   sttAvailable: boolean;
   sttEngineName: string;
   sttMissingReason: string | null;
+  sttProvider: SttProviderId;
+  sttMode: "local" | "cloud" | "unconfigured";
+  sttHasDedicatedKey: boolean;
+  sttHasOpenAiKey: boolean;
+  sttHasGeminiKey: boolean;
+  windowsSpeechAvailable: boolean;
   ttsAvailable: boolean;
   ttsEngineName: string;
   wakeWordActive: boolean;

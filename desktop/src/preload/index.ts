@@ -121,7 +121,21 @@ const onyxDesktopBridge = {
   voiceSpeak: (text: string) => ipcRenderer.invoke("onyx:voiceSpeak", text),
   voiceStopSpeaking: () => ipcRenderer.invoke("onyx:voiceStopSpeaking"),
   voiceSetMicActive: (active: boolean) => ipcRenderer.invoke("onyx:voiceSetMicActive", active),
-  voiceTranscribeWav: (bytes: Uint8Array) => ipcRenderer.invoke("onyx:voiceTranscribeWav", bytes),
+  voiceTranscribeWav: (bytes: Uint8Array) =>
+    ipcRenderer.invoke("onyx:voiceTranscribeWav", bytes) as Promise<{
+      ok: boolean;
+      text: string;
+      engine: string;
+      mode: "local" | "cloud";
+      error?: string;
+    }>,
+  saveSttApiKey: (target: "openai-whisper" | "gemini", apiKey: string) =>
+    ipcRenderer.invoke("onyx:saveSttApiKey", { target, apiKey }) as Promise<{
+      ok: boolean;
+      error?: string;
+    }>,
+  deleteSttApiKey: (target: "openai-whisper" | "gemini") =>
+    ipcRenderer.invoke("onyx:deleteSttApiKey", target),
   listBackups: () => ipcRenderer.invoke("onyx:listBackups"),
   createBackup: (label?: string) => ipcRenderer.invoke("onyx:createBackup", label),
   restoreBackup: (filePath: string) => invokeState("onyx:restoreBackup", filePath),

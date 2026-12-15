@@ -41,7 +41,7 @@ export class OnyxBackend {
     this.vault = new SecretVault(dataDir, encryptionBackend);
     this.providers = new ProviderManager(this.db, this.vault);
     this.providers.syncKeyFlags();
-    this.voice = new VoiceService(this.db);
+    this.voice = new VoiceService(this.db, this.vault);
     this.knowledge = new KnowledgeLibraryService(this.db, this.providers);
     this.creator = new CreatorStudioService(this.db, this.providers);
     this.mission = new MissionControlService(this.db, this.providers, this.knowledge, this.creator);
@@ -153,6 +153,33 @@ export class OnyxBackend {
       draft.providers[providerId].hasApiKey = false;
       draft.providers[providerId].status = "unconfigured";
       draft.providers[providerId].statusMessage = "API key removed.";
+    });
+  }
+
+  saveSttApiKey(target: "openai-whisper" | "gemini", apiKey: string) {
+    const keyId = target === "gemini" ? "stt_gemini" : "stt_openai";
+    const res = this.vault.setKey(keyId, apiKey);
+    if (res.ok) {
+      this.db.appendAudit({
+        actor: "VoiceService",
+        action: "save_stt_api_key",
+        target,
+        approved: true,
+        result: "success",
+      });
+    }
+    return res;
+  }
+
+  deleteSttApiKey(target: "openai-whisper" | "gemini") {
+    const keyId = target === "gemini" ? "stt_gemini" : "stt_openai";
+    this.vault.deleteKey(keyId);
+    this.db.appendAudit({
+      actor: "VoiceService",
+      action: "delete_stt_api_key",
+      target,
+      approved: true,
+      result: "success",
     });
   }
 
@@ -388,6 +415,7 @@ export class OnyxBackend {
   emergencyStop() {
     this.providers.abortAll();
     this.voice.stopSpeaking();
+    this.voice.setMicActive(false);
     this.mission.emergencyStopAll();
   }
 }

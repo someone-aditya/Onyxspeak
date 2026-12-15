@@ -11,22 +11,47 @@ import {
   Lock,
   Mic,
   Palette,
+  RefreshCw,
   RotateCcw,
   Save,
   Trash2,
   User,
 } from "lucide-react";
-import type { AppSettings, NavSectionId, UpdateState, VoiceMode } from "../../../../shared/types";
+import type {
+  AppSettings,
+  NavSectionId,
+  SttProviderId,
+  UpdateState,
+  VoiceEngineStatus,
+  VoiceMode,
+} from "../../../../shared/types";
 import { ConfirmDialog } from "../components/ui/ConfirmDialog";
-import { Button, Card, Input, PageHeader, Select, StatusTag } from "../components/ui/Primitives";
+import {
+  Button,
+  Card,
+  InlineAlert,
+  Input,
+  PageHeader,
+  Select,
+  StatusTag,
+} from "../components/ui/Primitives";
 import type { ToastItem } from "../components/ui/ToastContainer";
 import type { DesktopAppState } from "../types";
+import type { AudioInputDeviceInfo } from "../utils/audio-capture";
 
 interface SettingsViewProps {
   state: DesktopAppState;
+  voiceStatus?: VoiceEngineStatus | null;
+  micDevices?: AudioInputDeviceInfo[];
   updateState: UpdateState | null;
   backups: Array<{ fileName: string; filePath: string; sizeBytes: number; createdAt: string }>;
   onUpdateSettings: (patch: Partial<AppSettings>) => Promise<void>;
+  onRefreshMicDevices?: () => Promise<void>;
+  onSaveSttApiKey?: (
+    target: "openai-whisper" | "gemini",
+    apiKey: string,
+  ) => Promise<{ ok: boolean; error?: string }>;
+  onDeleteSttApiKey?: (target: "openai-whisper" | "gemini") => Promise<void>;
   onResetSettings: () => Promise<void>;
   onNavigate: (section: NavSectionId) => void;
   onAddMemory: (
@@ -49,7 +74,7 @@ interface SettingsViewProps {
 const SECTIONS = [
   { id: "general", label: "General & Profiles", icon: User },
   { id: "appearance", label: "Appearance & Face", icon: Palette },
-  { id: "voice", label: "Voice & Whisper", icon: Mic },
+  { id: "voice", label: "Voice & Speech-to-Text", icon: Mic },
   { id: "memory", label: "Memory", icon: Brain },
   { id: "privacy", label: "Privacy & Background", icon: Lock },
   { id: "shortcuts", label: "Shortcuts & Notifications", icon: Keyboard },
@@ -61,9 +86,14 @@ type SettingsTab = (typeof SECTIONS)[number]["id"];
 
 export function SettingsView({
   state,
+  voiceStatus = null,
+  micDevices = [],
   updateState,
   backups,
   onUpdateSettings,
+  onRefreshMicDevices,
+  onSaveSttApiKey,
+  onDeleteSttApiKey,
   onResetSettings,
   onNavigate,
   onAddMemory,
@@ -87,6 +117,8 @@ export function SettingsView({
   const [confirmRestorePath, setConfirmRestorePath] = useState<string | null>(null);
   const [confirmPurgeConvId, setConfirmPurgeConvId] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [sttKeyDraft, setSttKeyDraft] = useState("");
+  const [sttKeyNotice, setSttKeyNotice] = useState<string | null>(null);
 
   const activeProfile =
     state.settings.profiles.find((p) => p.id === state.settings.activeProfileId) ??
@@ -316,11 +348,105 @@ export function SettingsView({
           )}
 
           {tab === "voice" && (
-            <div className="space-y-4 text-xs">
-              <h2 className="font-display text-base font-semibold text-[#E4E7EC]">
-                Voice &amp; Local Whisper STT
-              </h2>
+            <div className="space-y-5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-display text-base font-semibold text-[#E4E7EC]">
+                    Voice, Microphone &amp; Speech-to-Text
+                  </h2>
+                  <p className="text-[#94A3B8]">
+                    Speech-to-text runs separately from your chat LLM provider (OpenRouter handles
+                    chat, not voice recognition).
+                  </p>
+                </div>
+                {voiceStatus && (
+                  <StatusTag tone={voiceStatus.sttAvailable ? "success" : "warning"}>
+                    {voiceStatus.sttAvailable
+                      ? `${voiceStatus.sttEngineName} · ${voiceStatus.sttMode === "cloud" ? "Cloud" : "Local"}`
+                      : "STT Not Configured"}
+                  </StatusTag>
+                )}
+              </div>
+
+              {voiceStatus && (
+                <InlineAlert tone={voiceStatus.sttAvailable ? "info" : "warning"}>
+                  {voiceStatus.sttAvailable
+                    ? voiceStatus.sttMode === "cloud"
+                      ? `Cloud STT active (${voiceStatus.sttEngineName}): recorded audio is sent only when you stop recording to transcribe your speech.`
+                      : `Local on-device STT active (${voiceStatus.sttEngineName}): microphone recordings never leave your computer.`
+                    : voiceStatus.sttMissingReason ||
+                      "Choose a local or cloud Speech-to-Text engine below to enable microphone transcription."}
+                </InlineAlert>
+              )}
+
               <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-[#94A3B8]">Microphone Input Device</label>
+                  <div className="flex gap-2">
+                    <Select
+                      value={state.settings.voice.micDeviceId}
+                      onChange={(e) =>
+                        void onUpdateSettings({
+                          voice: { ...state.settings.voice, micDeviceId: e.target.value },
+                        })
+                      }
+                      className="flex-1"
+                    >
+                      <option value="">System Default Microphone</option>
+                      {micDevices.map((d) => (
+                        <option key={d.deviceId} value={d.deviceId}>
+                          {d.label}
+                        </option>
+                      ))}
+                    </Select>
+                    {onRefreshMicDevices && (
+                      <Button
+                        size="sm"
+                        title="Refresh connected microphones"
+                        onClick={() => void onRefreshMicDevices()}
+                      >
+                        <RefreshCw className="size-3.5" />
+                      </Button>
+                    )}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[#94A3B8]">Speech-to-Text (STT) Provider</label>
+                  <Select
+                    value={state.settings.voice.sttProvider}
+                    onChange={(e) => {
+                      const nextProvider = e.target.value as SttProviderId;
+                      setSttKeyNotice(null);
+                      const nextModel =
+                        nextProvider === "gemini"
+                          ? "gemini-2.5-flash"
+                          : nextProvider === "openai-whisper" &&
+                              state.settings.voice.sttModel.startsWith("gemini")
+                            ? "whisper-1"
+                            : state.settings.voice.sttModel;
+                      void onUpdateSettings({
+                        voice: {
+                          ...state.settings.voice,
+                          sttProvider: nextProvider,
+                          sttModel: nextModel,
+                        },
+                      });
+                    }}
+                    className="w-full"
+                  >
+                    <option value="auto">
+                      Auto (Local Whisper / Configured STT / Windows Speech)
+                    </option>
+                    <option value="windows-speech">Windows Speech Recognition (Local OS)</option>
+                    <option value="whisper-local">whisper.cpp (Local Binary &amp; GGML)</option>
+                    <option value="openai-whisper">
+                      OpenAI / Groq / Local Whisper API (/audio/transcriptions)
+                    </option>
+                    <option value="gemini">Google Gemini Audio STT (Cloud)</option>
+                  </Select>
+                </div>
+
                 <div>
                   <label className="mb-1 block text-[#94A3B8]">Default Voice Mode</label>
                   <Select
@@ -338,6 +464,129 @@ export function SettingsView({
                     <option value="creation">Creation Mode</option>
                   </Select>
                 </div>
+
+                <div>
+                  <label className="mb-1 block text-[#94A3B8]">
+                    Transcription Language (ISO code)
+                  </label>
+                  <Input
+                    value={state.settings.voice.sttLanguage}
+                    placeholder="en"
+                    onChange={(e) =>
+                      void onUpdateSettings({
+                        voice: { ...state.settings.voice, sttLanguage: e.target.value },
+                      })
+                    }
+                    className="font-mono"
+                  />
+                </div>
+              </div>
+
+              {(state.settings.voice.sttProvider === "openai-whisper" ||
+                state.settings.voice.sttProvider === "gemini" ||
+                state.settings.voice.sttProvider === "auto") && (
+                <Card variant="inset" className="p-4 space-y-3">
+                  <div className="font-medium text-[#E4E7EC]">
+                    External / Dedicated Speech-to-Text Credentials
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-[#94A3B8]">
+                        Whisper API Base Endpoint (OpenAI / Groq / Localhost)
+                      </label>
+                      <Input
+                        value={state.settings.voice.sttEndpoint}
+                        placeholder="https://api.openai.com/v1"
+                        onChange={(e) =>
+                          void onUpdateSettings({
+                            voice: { ...state.settings.voice, sttEndpoint: e.target.value },
+                          })
+                        }
+                        className="font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[#94A3B8]">STT Model Identifier</label>
+                      <Input
+                        value={state.settings.voice.sttModel}
+                        placeholder={
+                          state.settings.voice.sttProvider === "gemini"
+                            ? "gemini-2.5-flash"
+                            : "whisper-1"
+                        }
+                        onChange={(e) =>
+                          void onUpdateSettings({
+                            voice: { ...state.settings.voice, sttModel: e.target.value },
+                          })
+                        }
+                        className="font-mono"
+                      />
+                    </div>
+                  </div>
+                  {onSaveSttApiKey && onDeleteSttApiKey && (
+                    <div className="space-y-2">
+                      <label className="block text-[#94A3B8]">
+                        Encrypted{" "}
+                        {state.settings.voice.sttProvider === "gemini"
+                          ? "Gemini STT"
+                          : "OpenAI / Groq Whisper"}{" "}
+                        API Key (stored via OS keyring)
+                      </label>
+                      <div className="flex flex-wrap gap-2">
+                        <Input
+                          type="password"
+                          value={sttKeyDraft}
+                          onChange={(e) => setSttKeyDraft(e.target.value)}
+                          placeholder={
+                            (
+                              state.settings.voice.sttProvider === "gemini"
+                                ? voiceStatus?.sttHasGeminiKey
+                                : voiceStatus?.sttHasOpenAiKey
+                            )
+                              ? "STT API key stored encrypted (paste to replace)"
+                              : "Paste dedicated STT API key..."
+                          }
+                          className="flex-1 bg-[#0F1014]"
+                        />
+                        <Button
+                          variant="primary"
+                          onClick={async () => {
+                            const target =
+                              state.settings.voice.sttProvider === "gemini"
+                                ? "gemini"
+                                : "openai-whisper";
+                            const res = await onSaveSttApiKey(target, sttKeyDraft);
+                            if (res.ok) {
+                              setSttKeyDraft("");
+                              setSttKeyNotice("Speech-to-Text API key saved encrypted.");
+                            } else {
+                              setSttKeyNotice(res.error || "Failed to save STT API key.");
+                            }
+                          }}
+                        >
+                          Save STT Key
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          onClick={async () => {
+                            const target =
+                              state.settings.voice.sttProvider === "gemini"
+                                ? "gemini"
+                                : "openai-whisper";
+                            await onDeleteSttApiKey(target);
+                            setSttKeyNotice("Dedicated Speech-to-Text key removed.");
+                          }}
+                        >
+                          Clear Key
+                        </Button>
+                      </div>
+                      {sttKeyNotice && <div className="text-[#38BDF8]">{sttKeyNotice}</div>}
+                    </div>
+                  )}
+                </Card>
+              )}
+
+              <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-[#94A3B8]">Wake Word</label>
                   <Input
@@ -364,7 +613,7 @@ export function SettingsView({
                     className="font-mono"
                   />
                 </div>
-                <div>
+                <div className="sm:col-span-2">
                   <label className="mb-1 block text-[#94A3B8]">
                     GGML Whisper Model File Path (.bin)
                   </label>

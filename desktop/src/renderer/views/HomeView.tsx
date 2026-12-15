@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Activity,
   ArrowRight,
@@ -36,6 +36,13 @@ interface HomeViewProps {
   state: DesktopAppState;
   metrics: SystemMetrics | null;
   voiceStatus: VoiceEngineStatus | null;
+  isTranscribing?: boolean;
+  voiceTranscript?: {
+    id: string;
+    text: string;
+    engine: string;
+    mode: "local" | "cloud";
+  } | null;
   faceState: FaceState;
   speechAmplitude: number;
   isSending?: boolean;
@@ -51,6 +58,8 @@ export function HomeView({
   state,
   metrics,
   voiceStatus,
+  isTranscribing = false,
+  voiceTranscript = null,
   faceState,
   speechAmplitude,
   isSending = false,
@@ -62,6 +71,16 @@ export function HomeView({
   onUpdateFaceCustomization,
 }: HomeViewProps) {
   const [prompt, setPrompt] = useState("");
+  const lastTranscriptIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!voiceTranscript || voiceTranscript.id === lastTranscriptIdRef.current) return;
+    lastTranscriptIdRef.current = voiceTranscript.id;
+    setPrompt((prev) => {
+      const base = prev.trimEnd();
+      return base ? `${base} ${voiceTranscript.text}` : voiceTranscript.text;
+    });
+  }, [voiceTranscript]);
   const profile = state.settings.profiles.find((p) => p.id === state.settings.activeProfileId);
   const activeProvider = state.providers[state.settings.activeProviderId];
   const recentConversations = state.conversations.filter((c) => !c.deletedAt).slice(0, 4);
@@ -134,14 +153,19 @@ export function HomeView({
               <Button
                 size="sm"
                 variant={voiceStatus?.micActive ? "accent-outline" : "secondary"}
+                disabled={isTranscribing}
                 onClick={onToggleMic}
               >
                 {voiceStatus?.micActive ? (
-                  <Mic className="size-3.5" />
+                  <Mic className="size-3.5 animate-pulse" />
                 ) : (
                   <MicOff className="size-3.5" />
                 )}
-                {voiceStatus?.micActive ? "Mic Active" : "Voice Input"}
+                {isTranscribing
+                  ? "Transcribing…"
+                  : voiceStatus?.micActive
+                    ? "Stop & Transcribe"
+                    : "Voice Input"}
               </Button>
             </div>
             <form onSubmit={submitQuick} className="flex gap-2">

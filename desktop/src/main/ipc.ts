@@ -393,8 +393,29 @@ export function registerIpcHandlers(
     return backend.voice.getStatus();
   });
   ipcMain.handle("onyx:voiceTranscribeWav", (_e, bytes) => {
-    if (!(bytes instanceof Uint8Array)) throw new Error("Expected audio Uint8Array.");
-    return backend.voice.transcribeAudioBuffer(bytes);
+    let audioBytes: Uint8Array;
+    if (bytes instanceof Uint8Array) {
+      audioBytes = bytes;
+    } else if (bytes instanceof ArrayBuffer) {
+      audioBytes = new Uint8Array(bytes);
+    } else {
+      throw new Error("Expected audio Uint8Array or ArrayBuffer.");
+    }
+    return backend.voice.transcribeWav(audioBytes);
+  });
+  ipcMain.handle("onyx:saveSttApiKey", (_e, raw) => {
+    const parsed = z
+      .object({
+        target: z.enum(["openai-whisper", "gemini"]),
+        apiKey: z.string(),
+      })
+      .parse(raw);
+    return backend.saveSttApiKey(parsed.target, parsed.apiKey);
+  });
+  ipcMain.handle("onyx:deleteSttApiKey", async (_e, rawTarget) => {
+    const target = z.enum(["openai-whisper", "gemini"]).parse(rawTarget);
+    backend.deleteSttApiKey(target);
+    return backend.voice.getStatus();
   });
 
   ipcMain.handle("onyx:listBackups", () => backend.backup.listBackups());

@@ -40,7 +40,14 @@ interface AssistantViewProps {
   activeConversationId: string | null;
   streamingText: string;
   isGenerating: boolean;
+  isTranscribing?: boolean;
   voiceStatus: VoiceEngineStatus | null;
+  voiceTranscript?: {
+    id: string;
+    text: string;
+    engine: string;
+    mode: "local" | "cloud";
+  } | null;
   onRefreshState: (next: DesktopAppState) => void;
   onSelectConversation: (id: string) => void;
   onSendPrompt: (
@@ -54,6 +61,7 @@ interface AssistantViewProps {
   ) => Promise<void>;
   onStopGeneration: () => void;
   onToggleMic: () => void;
+  onOpenVoiceSettings?: () => void;
   onNavigateCommand: (section: string) => void;
   onNotify?: (tone: ToastItem["tone"], title: string, detail?: string) => void;
 }
@@ -70,12 +78,15 @@ export function AssistantView({
   activeConversationId,
   streamingText,
   isGenerating,
+  isTranscribing = false,
   voiceStatus,
+  voiceTranscript = null,
   onRefreshState,
   onSelectConversation,
   onSendPrompt,
   onStopGeneration,
   onToggleMic,
+  onOpenVoiceSettings,
   onNavigateCommand,
   onNotify,
 }: AssistantViewProps) {
@@ -95,6 +106,8 @@ export function AssistantView({
   } | null>(null);
 
   const feedEndRef = useRef<HTMLDivElement | null>(null);
+  const composerRef = useRef<HTMLTextAreaElement | null>(null);
+  const lastTranscriptIdRef = useRef<string | null>(null);
 
   const visibleConversations = state.conversations
     .filter((c) => !c.deletedAt)
@@ -114,6 +127,33 @@ export function AssistantView({
       window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     feedEndRef.current?.scrollIntoView({ behavior: prefersReducedMotion ? "auto" : "smooth" });
   }, [activeConv?.messages.length, streamingText, isGenerating]);
+
+  useEffect(() => {
+    if (!voiceTranscript || voiceTranscript.id === lastTranscriptIdRef.current) return;
+    lastTranscriptIdRef.current = voiceTranscript.id;
+
+    if (voiceMode === "dictation") {
+      const res = applyDictationUtterance(dictationText, voiceTranscript.text);
+      if (res.action === "pause") setDictationPaused(true);
+      else if (res.action === "resume") setDictationPaused(false);
+      else if (res.action === "copy") {
+        void getBridge().copyClipboard(dictationText);
+        onNotify?.("info", "Dictation text copied");
+      } else if (res.action === "finish") setDictationPaused(true);
+      else if (!dictationPaused) setDictationText(res.text);
+      return;
+    }
+
+    setInput((prev) => {
+      const base = prev.trimEnd();
+      return base ? `${base} ${voiceTranscript.text}` : voiceTranscript.text;
+    });
+    setComposerNotice({
+      tone: "info",
+      text: `Transcribed via ${voiceTranscript.engine} (${voiceTranscript.mode === "local" ? "local on-device" : "cloud STT"}). Review or edit before sending.`,
+    });
+    window.setTimeout(() => composerRef.current?.focus(), 0);
+  }, [dictationPaused, dictationText, onNotify, voiceMode, voiceTranscript]);
 
   const handleCopy = (id: string, content: string) => {
     void getBridge().copyClipboard(content);
@@ -454,10 +494,27 @@ export function AssistantView({
                 ? `Preferred provider: ${state.providers[state.settings.activeProviderId]?.name ?? state.settings.activeProviderId}`
                 : `Cloud active: ${state.providers[state.settings.activeProviderId]?.name ?? state.settings.activeProviderId}`}
           </span>
-          {voiceStatus && !voiceStatus.sttAvailable && voiceStatus.sttMissingReason && (
-            <span className="truncate text-[#64748B]" title={voiceStatus.sttMissingReason}>
-              STT: {voiceStatus.sttMissingReason}
-            </span>
+          {voiceStatus && (
+            <div className="flex items-center gap-2 text-[11px]">
+              <span
+                className={`truncate ${voiceStatus.sttAvailable ? "text-[#94A3B8]" : "text-amber-300"}`}
+                title={voiceStatus.sttMissingReason ?? voiceStatus.sttEngineName}
+              >
+                STT: {voiceStatus.sttEngineName}
+                {voiceStatus.sttAvailable
+                  ? ` (${voiceStatus.sttMode === "cloud" ? "Cloud" : "Local"})`
+                  : ""}
+              </span>
+              {!voiceStatus.sttAvailable && onOpenVoiceSettings && (
+                <button
+                  type="button"
+                  onClick={onOpenVoiceSettings}
+                  className="shrink-0 text-[#38BDF8] hover:underline"
+                >
+                  Configure Voice
+                </button>
+              )}
+            </div>
           )}
         </div>
 
@@ -474,7 +531,24 @@ export function AssistantView({
                   dictation&rdquo;.
                 </p>
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  variant={voiceStatus?.micActive ? "accent-outline" : "secondary"}
+                  disabled={isTranscribing}
+                  onClick={onToggleMic}
+                >
+                  {voiceStatus?.micActive ? (
+                    <Mic className="size-3.5 animate-pulse" />
+                  ) : (
+                    <MicOff className="size-3.5" />
+                  )}
+                  {isTranscribing
+                    ? "Transcribing…"
+                    : voiceStatus?.micActive
+                      ? "Stop & Dictate"
+                      : "Dictate Mic"}
+                </Button>
                 <Button size="sm" onClick={() => setDictationPaused((p) => !p)}>
                   {dictationPaused ? "Resume" : "Pause"}
                 </Button>
@@ -664,6 +738,31 @@ export function AssistantView({
             </div>
 
             <div className="border-t border-[#262A33] bg-[#0F1014] p-4">
+              {(voiceStatus?.micActive || isTranscribing) && (
+                <div className="mx-auto mb-2 flex max-w-3xl items-center justify-between rounded-lg border border-[#38BDF8]/40 bg-[#38BDF8]/10 px-3 py-1.5 text-xs text-[#E2E8F0]">
+                  <span className="flex items-center gap-2">
+                    <span
+                      className={`size-2 rounded-full ${
+                        voiceStatus?.micActive
+                          ? "animate-pulse bg-red-400"
+                          : "animate-pulse bg-[#38BDF8]"
+                      }`}
+                    />
+                    {voiceStatus?.micActive
+                      ? "Microphone recording — speak clearly, then click the mic button again to stop & transcribe."
+                      : `Transcribing captured speech (${voiceStatus?.sttEngineName ?? "STT"})…`}
+                  </span>
+                  {voiceStatus?.micActive && (
+                    <button
+                      type="button"
+                      onClick={onToggleMic}
+                      className="font-medium text-[#38BDF8] hover:underline"
+                    >
+                      Stop &amp; Transcribe
+                    </button>
+                  )}
+                </div>
+              )}
               {composerNotice && (
                 <div className="mx-auto mb-2 max-w-3xl">
                   <InlineAlert tone={composerNotice.tone} onDismiss={() => setComposerNotice(null)}>
@@ -707,20 +806,37 @@ export function AssistantView({
                 <button
                   type="button"
                   onClick={onToggleMic}
-                  aria-label={voiceStatus?.micActive ? "Stop microphone" : "Activate microphone"}
-                  className={`rounded-lg border p-2.5 transition-colors ${
+                  disabled={isTranscribing}
+                  aria-label={
+                    isTranscribing
+                      ? "Transcribing audio"
+                      : voiceStatus?.micActive
+                        ? "Stop microphone"
+                        : "Activate microphone"
+                  }
+                  title={
+                    isTranscribing
+                      ? "Transcribing speech..."
+                      : voiceStatus?.micActive
+                        ? "Stop recording & transcribe"
+                        : "Record voice input"
+                  }
+                  className={`rounded-lg border p-2.5 transition-colors disabled:opacity-60 ${
                     voiceStatus?.micActive
-                      ? "border-[#38BDF8] bg-[#38BDF8]/15 text-[#38BDF8]"
-                      : "border-[#262A33] bg-[#171A20] text-[#94A3B8] hover:border-[#38BDF8]/60 hover:text-[#E2E8F0]"
+                      ? "border-red-400 bg-red-500/15 text-red-300"
+                      : isTranscribing
+                        ? "border-[#38BDF8] bg-[#38BDF8]/15 text-[#38BDF8]"
+                        : "border-[#262A33] bg-[#171A20] text-[#94A3B8] hover:border-[#38BDF8]/60 hover:text-[#E2E8F0]"
                   }`}
                 >
                   {voiceStatus?.micActive ? (
-                    <Mic className="size-4" />
+                    <Mic className="size-4 animate-pulse" />
                   ) : (
                     <MicOff className="size-4" />
                   )}
                 </button>
                 <textarea
+                  ref={composerRef}
                   rows={1}
                   value={input}
                   onChange={(e) => setInput(e.target.value)}

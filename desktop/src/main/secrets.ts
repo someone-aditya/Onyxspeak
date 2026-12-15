@@ -2,6 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import type { ProviderId } from "../../../shared/types";
 
+export type SecretKeyId = ProviderId | "stt_openai" | "stt_gemini";
+
 export interface EncryptionBackend {
   isEncryptionAvailable(): boolean;
   encryptString(plainText: string): Buffer;
@@ -21,7 +23,7 @@ export interface SecretVaultStatus {
 export class SecretVault {
   private readonly vaultPath: string;
   private readonly cryptoBackend: EncryptionBackend;
-  private records: Partial<Record<ProviderId, string>> = {};
+  private records: Partial<Record<SecretKeyId, string>> = {};
 
   constructor(dataDir: string, cryptoBackend: EncryptionBackend) {
     this.vaultPath = path.join(dataDir, "secrets.vault.json");
@@ -51,7 +53,7 @@ export class SecretVault {
     }
     try {
       const raw = fs.readFileSync(this.vaultPath, "utf-8");
-      const parsed = JSON.parse(raw) as Partial<Record<ProviderId, string>>;
+      const parsed = JSON.parse(raw) as Partial<Record<SecretKeyId, string>>;
       this.records = parsed && typeof parsed === "object" ? parsed : {};
     } catch {
       this.records = {};
@@ -67,11 +69,11 @@ export class SecretVault {
     fs.renameSync(tmp, this.vaultPath);
   }
 
-  hasKey(providerId: ProviderId): boolean {
+  hasKey(providerId: SecretKeyId): boolean {
     return typeof this.records[providerId] === "string" && this.records[providerId]!.length > 0;
   }
 
-  setKey(providerId: ProviderId, apiKey: string): { ok: boolean; error?: string } {
+  setKey(providerId: SecretKeyId, apiKey: string): { ok: boolean; error?: string } {
     const trimmed = apiKey.trim();
     if (!trimmed) {
       return { ok: false, error: "API key cannot be empty." };
@@ -89,7 +91,7 @@ export class SecretVault {
     return { ok: true };
   }
 
-  getDecryptedKey(providerId: ProviderId): string | null {
+  getDecryptedKey(providerId: SecretKeyId): string | null {
     const cipherB64 = this.records[providerId];
     if (!cipherB64) return null;
     if (!this.cryptoBackend.isEncryptionAvailable()) return null;
@@ -101,7 +103,7 @@ export class SecretVault {
     }
   }
 
-  deleteKey(providerId: ProviderId): void {
+  deleteKey(providerId: SecretKeyId): void {
     delete this.records[providerId];
     this.save();
   }

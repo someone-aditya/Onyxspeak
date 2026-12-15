@@ -14,6 +14,7 @@ import type {
   PermissionGrant,
   ProviderConfig,
   ProviderId,
+  SttProviderId,
   TaskItem,
   UserProfile,
   VoiceMode,
@@ -30,6 +31,13 @@ export const PROVIDER_IDS: readonly ProviderId[] = [
 const OPERATING_MODES = new Set<OperatingMode>(["online", "offline", "auto"]);
 const THEME_ACCENTS = new Set<AppSettings["themeAccent"]>(["cyan", "violet", "silver"]);
 const VOICE_MODES = new Set<VoiceMode>(["conversation", "dictation", "command", "creation"]);
+const STT_PROVIDERS = new Set<SttProviderId>([
+  "auto",
+  "whisper-local",
+  "windows-speech",
+  "openai-whisper",
+  "gemini",
+]);
 const PROVIDER_STATUSES = new Set<ProviderConfig["status"]>([
   "connected",
   "error",
@@ -126,6 +134,11 @@ export function createDefaultSettings(): AppSettings {
       backgroundListening: false,
       whisperBinaryPath: "",
       whisperModelPath: "",
+      micDeviceId: "",
+      sttProvider: "auto",
+      sttEndpoint: "https://api.openai.com/v1",
+      sttModel: "whisper-1",
+      sttLanguage: "en",
     },
     background: {
       launchAtStartup: false,
@@ -604,6 +617,27 @@ export function normalizeSettings(
         typeof rawVoice["whisperModelPath"] === "string"
           ? rawVoice["whisperModelPath"]
           : defaults.voice.whisperModelPath,
+      micDeviceId:
+        typeof rawVoice["micDeviceId"] === "string"
+          ? rawVoice["micDeviceId"]
+          : defaults.voice.micDeviceId,
+      sttProvider:
+        typeof rawVoice["sttProvider"] === "string" &&
+        STT_PROVIDERS.has(rawVoice["sttProvider"] as SttProviderId)
+          ? (rawVoice["sttProvider"] as SttProviderId)
+          : defaults.voice.sttProvider,
+      sttEndpoint:
+        typeof rawVoice["sttEndpoint"] === "string" && rawVoice["sttEndpoint"].trim()
+          ? rawVoice["sttEndpoint"].trim()
+          : defaults.voice.sttEndpoint,
+      sttModel:
+        typeof rawVoice["sttModel"] === "string" && rawVoice["sttModel"].trim()
+          ? rawVoice["sttModel"].trim()
+          : defaults.voice.sttModel,
+      sttLanguage:
+        typeof rawVoice["sttLanguage"] === "string" && rawVoice["sttLanguage"].trim()
+          ? rawVoice["sttLanguage"].trim()
+          : defaults.voice.sttLanguage,
     },
     background: {
       launchAtStartup:

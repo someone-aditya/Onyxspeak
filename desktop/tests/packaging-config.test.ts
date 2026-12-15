@@ -72,9 +72,9 @@ describe("ONYX desktop packaging & unsigned macOS configuration", () => {
     ]);
   });
 
-  it("configures electron-builder.yml for unsigned macOS + Windows NSIS at version 1.0.0-alpha.3", () => {
+  it("configures electron-builder.yml for unsigned macOS + Windows NSIS at version 1.0.0-alpha.4", () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(DESKTOP_ROOT, "package.json"), "utf8"));
-    expect(pkg.version).toBe("1.0.0-alpha.3");
+    expect(pkg.version).toBe("1.0.0-alpha.4");
 
     const builderYml = fs.readFileSync(path.join(DESKTOP_ROOT, "electron-builder.yml"), "utf8");
     expect(builderYml).toContain("identity: null");

@@ -465,9 +465,23 @@ if (!gotLock) {
 
   app.whenReady().then(() => {
     try {
-      session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
-        callback(permission === "media");
+      session.defaultSession.setPermissionCheckHandler((_webContents, permission) => {
+        return permission === "media";
       });
+      session.defaultSession.setPermissionRequestHandler(
+        (_webContents, permission, callback, details) => {
+          if (permission !== "media") {
+            callback(false);
+            return;
+          }
+          const mediaTypes = (details as { mediaTypes?: string[] } | undefined)?.mediaTypes;
+          const isAudioOnly =
+            !Array.isArray(mediaTypes) ||
+            mediaTypes.length === 0 ||
+            mediaTypes.every((t) => t === "audio");
+          callback(isAudioOnly);
+        },
+      );
 
       const dataDir = app.getPath("userData");
       backend = new OnyxBackend(dataDir, {
