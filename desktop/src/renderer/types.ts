@@ -5,40 +5,8 @@ import {
   type NormalizedDesktopAppState,
   type NormalizedLocalRuntimes,
 } from "../../../shared/state-normalizer";
-import type {
-  AppSettings,
-  AuditLogEntry,
-  Conversation,
-  CreatorProject,
-  IntegrationPlugin,
-  KnowledgeDocument,
-  MemoryItem,
-  ModelInfo,
-  NotificationItem,
-  PendingApproval,
-  PermissionGrant,
-  ProviderConfig,
-  ProviderId,
-  TaskItem,
-} from "../../../shared/types";
 
-export interface DesktopAppState extends NormalizedDesktopAppState {
-  version: number;
-  settings: AppSettings;
-  providers: Record<ProviderId, ProviderConfig>;
-  conversations: Conversation[];
-  memories: MemoryItem[];
-  knowledge: KnowledgeDocument[];
-  projects: CreatorProject[];
-  tasks: TaskItem[];
-  approvals: PendingApproval[];
-  permissions: PermissionGrant[];
-  auditLog: AuditLogEntry[];
-  integrations: IntegrationPlugin[];
-  notifications: NotificationItem[];
-  vaultStatus: { encryptionAvailable: boolean; backendName: string };
-  cachedModels: Record<ProviderId, ModelInfo[]>;
-}
+export type DesktopAppState = NormalizedDesktopAppState;
 
 export function normalizeRendererState(raw: unknown): DesktopAppState {
   return normalizeDesktopAppState(raw);

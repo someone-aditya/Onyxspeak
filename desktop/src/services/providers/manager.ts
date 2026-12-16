@@ -9,6 +9,7 @@ import type {
   CapabilityKey,
   LocalRuntimeDiagnostic,
   ModelInfo,
+  ModelInspectionResult,
   OllamaCatalogEntry,
   OllamaPullProgress,
   ProviderConfig,
@@ -18,15 +19,23 @@ import type { LocalDatabase } from "../../database/store";
 import type { SecretVault } from "../../main/secrets";
 import { GeminiAdapter } from "./gemini";
 import { probeLmStudioRuntime } from "./lmstudio";
+import { estimateHardwareFromModelId } from "./model-metadata";
 import {
   checkDiskSpaceBytes,
+  deleteOllamaModel,
+  inspectOllamaModel,
   OLLAMA_OFFICIAL_CATALOG,
   OllamaAdapter,
   probeOllamaRuntime,
   pullOllamaModel,
 } from "./ollama";
 import { OpenAiCompatAdapter } from "./openai-compat";
-import type { AiProviderAdapter, ConnectionTestResult, ProviderChatMessage } from "./types";
+import type {
+  AiProviderAdapter,
+  ConnectionTestResult,
+  ProviderChatMessage,
+  StreamChatResult,
+} from "./types";
 
 export interface ChatExecutionResult {
   requestId: string;
@@ -52,6 +61,14 @@ export class ProviderManager {
       ollama: new OllamaAdapter(),
       lmstudio: new OpenAiCompatAdapter("lmstudio"),
     };
+    const savedCache = this.db.getSnapshot().cachedModels;
+    if (savedCache) {
+      for (const [k, list] of Object.entries(savedCache)) {
+        if (Array.isArray(list) && list.length > 0) {
+          this.modelsCache[k as ProviderId] = list;
+        }
+      }
+    }
   }
 
   getCachedModels(): Partial<Record<ProviderId, ModelInfo[]>> {
@@ -89,6 +106,7 @@ export class ProviderManager {
       draft.providers.ollama.statusMessage =
         ollama.error ?? `Running (${ollama.models.length} models installed)`;
       draft.providers.ollama.lastTestedAt = new Date().toISOString();
+      draft.cachedModels.ollama = ollama.models;
       if (!draft.providers.ollama.defaultModel && ollama.models[0]) {
         draft.providers.ollama.defaultModel = ollama.models[0].id;
       }
@@ -97,6 +115,7 @@ export class ProviderManager {
       draft.providers.lmstudio.statusMessage =
         lmstudio.error ?? `Running (${lmstudio.models.length} models loaded)`;
       draft.providers.lmstudio.lastTestedAt = new Date().toISOString();
+      draft.cachedModels.lmstudio = lmstudio.models;
       if (!draft.providers.lmstudio.defaultModel && lmstudio.models[0]) {
         draft.providers.lmstudio.defaultModel = lmstudio.models[0].id;
       }
@@ -144,6 +163,9 @@ export class ProviderManager {
       target.status = result.ok ? "connected" : "error";
       target.statusMessage = result.message;
       target.hasApiKey = config.kind === "cloud" ? this.vault.hasKey(providerId) : false;
+      if (result.models.length > 0) {
+        draft.cachedModels[providerId] = result.models;
+      }
       if (result.ok && !target.defaultModel && result.models[0]) {
         target.defaultModel = result.models[0].id;
       }
@@ -161,7 +183,128 @@ export class ProviderManager {
     const apiKey = config.kind === "cloud" ? this.vault.getDecryptedKey(providerId) : null;
     const models = await this.adapters[providerId].listModels(config, apiKey);
     this.modelsCache[providerId] = models;
+    this.db.update((draft) => {
+      draft.cachedModels[providerId] = models;
+    });
     return models;
+  }
+
+  async refreshAllEnabledModels(): Promise<Partial<Record<ProviderId, ModelInfo[]>>> {
+    const snap = this.db.getSnapshot();
+    await this.probeLocalRuntimes();
+    const results: Partial<Record<ProviderId, ModelInfo[]>> = {
+      ollama: this.modelsCache.ollama ?? [],
+      lmstudio: this.modelsCache.lmstudio ?? [],
+    };
+    if (snap.settings.operatingMode !== "offline") {
+      for (const id of ["gemini", "openrouter", "custom"] as const) {
+        const cfg = snap.providers[id];
+        if (cfg.enabled && this.vault.hasKey(id)) {
+          try {
+            results[id] = await this.refreshModels(id);
+          } catch {
+            results[id] = this.modelsCache[id] ?? [];
+          }
+        }
+      }
+    }
+    return results;
+  }
+
+  async inspectModel(providerId: ProviderId, modelId: string): Promise<ModelInspectionResult> {
+    const snap = this.db.getSnapshot();
+    const config = snap.providers[providerId];
+    if (providerId === "ollama") {
+      return inspectOllamaModel(config.endpoint, modelId);
+    }
+    const cached = (this.modelsCache[providerId] ?? []).find((m) => m.id === modelId);
+    const details: Record<string, string> = {
+      Provider: config.name,
+      Pricing: cached?.pricing ?? "unknown",
+    };
+    if (cached?.contextWindow) {
+      details["Context Window"] = `${cached.contextWindow.toLocaleString()} tokens`;
+    }
+    if (cached?.sizeLabel) {
+      details["Size"] = cached.sizeLabel;
+    }
+    return {
+      providerId,
+      modelId,
+      ...(cached?.contextWindow ? { contextWindow: cached.contextWindow } : {}),
+      hardwareEstimate: cached?.hardwareEstimate ?? estimateHardwareFromModelId(modelId),
+      details,
+    };
+  }
+
+  async deleteLocalOllamaModel(modelId: string): Promise<void> {
+    const snap = this.db.getSnapshot();
+    await deleteOllamaModel(snap.providers.ollama.endpoint, modelId);
+    await this.probeLocalRuntimes();
+    this.db.appendAudit({
+      actor: "ProviderManager",
+      action: "delete_local_model",
+      target: modelId,
+      approved: true,
+      result: "success",
+    });
+  }
+
+  getProviderSnapshotWithKeys(): ProviderConfig[] {
+    const snap = this.db.getSnapshot();
+    return Object.values(snap.providers).map((p) => ({
+      ...p,
+      hasApiKey: p.kind === "cloud" ? this.vault.hasKey(p.id) : false,
+    }));
+  }
+
+  async streamWithProvider(params: {
+    requestId: string;
+    providerId: ProviderId;
+    modelId: string;
+    messages: ProviderChatMessage[];
+    timeoutMs: number;
+    onToken: (delta: string) => void;
+  }): Promise<StreamChatResult> {
+    const snap = this.db.getSnapshot();
+    const chosenConfig = snap.providers[params.providerId];
+    if (!chosenConfig) {
+      throw new Error(`Unknown provider: ${params.providerId}`);
+    }
+
+    if (snap.settings.operatingMode === "offline") {
+      if (isCloudProvider(params.providerId)) {
+        throw new Error("Security boundary: Offline Mode blocked a cloud provider request.");
+      }
+      if (!isLoopbackEndpoint(chosenConfig.endpoint)) {
+        throw new Error("Security boundary: Offline Mode blocked a non-loopback endpoint.");
+      }
+    }
+
+    const apiKey =
+      chosenConfig.kind === "cloud" ? this.vault.getDecryptedKey(chosenConfig.id) : null;
+    const controller = new AbortController();
+    this.activeRequests.set(params.requestId, controller);
+    const timeoutHandle = setTimeout(
+      () => {
+        controller.abort(new Error(`Request timed out after ${params.timeoutMs} ms.`));
+      },
+      Math.max(1000, params.timeoutMs),
+    );
+
+    try {
+      return await this.adapters[chosenConfig.id].streamChat({
+        config: chosenConfig,
+        apiKey,
+        modelId: params.modelId,
+        messages: params.messages,
+        signal: controller.signal,
+        onToken: params.onToken,
+      });
+    } finally {
+      clearTimeout(timeoutHandle);
+      this.activeRequests.delete(params.requestId);
+    }
   }
 
   async executeChat(params: {
@@ -321,5 +464,9 @@ export class ProviderManager {
     controller.abort();
     this.activePulls.delete(modelId);
     return true;
+  }
+
+  listActivePullIds(): string[] {
+    return Array.from(this.activePulls.keys());
   }
 }

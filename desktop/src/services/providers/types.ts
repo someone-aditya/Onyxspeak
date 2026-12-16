@@ -3,6 +3,7 @@ import type {
   ModelInfo,
   ProviderConfig,
   ProviderId,
+  UsageMetrics,
 } from "../../../../shared/types";
 
 export interface ProviderChatMessage {
@@ -24,6 +25,7 @@ export interface StreamChatResult {
   fullText: string;
   modelId: string;
   providerId: ProviderId;
+  usage?: UsageMetrics;
 }
 
 export interface ConnectionTestResult {

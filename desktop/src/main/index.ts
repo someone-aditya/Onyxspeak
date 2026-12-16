@@ -3,16 +3,19 @@ import path from "node:path";
 import {
   app,
   BrowserWindow,
+  desktopCapturer,
   dialog,
   globalShortcut,
   Menu,
   nativeImage,
   safeStorage,
+  screen,
   session,
   Tray,
 } from "electron";
 import { OnyxBackend } from "../backend/onyx-backend";
 import { registerIpcHandlers } from "./ipc";
+import { isTrustedNavigationUrl } from "./navigation-guard";
 import { UpdateManager } from "./updater";
 
 let mainWindow: BrowserWindow | null = null;
@@ -23,7 +26,7 @@ let backend: OnyxBackend | null = null;
 
 const isSmokeTest = process.argv.includes("--smoke-test") || process.env["ONYX_SMOKE_TEST"] === "1";
 
-function appendStartupLog(level: "INFO" | "ERROR", message: string): void {
+function appendStartupLog(level: "INFO" | "WARN" | "ERROR", message: string): void {
   const line = `[${new Date().toISOString()}] [${level}] ${message}\n`;
   if (level === "ERROR") {
     console.error(line.trim());
@@ -169,9 +172,20 @@ function showDiagnosticWindow(title: string, detail: string): void {
       webSecurity: true,
     },
   });
+  win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  guardWindowNavigation(win);
   void win.loadURL(
     `data:text/html;charset=utf-8,${encodeURIComponent(buildFailureHtml(title, detail))}`,
   );
+}
+
+function guardWindowNavigation(win: BrowserWindow): void {
+  win.webContents.on("will-navigate", (event, targetUrl) => {
+    if (!isTrustedNavigationUrl(targetUrl, process.env["ONYX_RENDERER_URL"])) {
+      event.preventDefault();
+      appendStartupLog("WARN", `Blocked unexpected window navigation to ${targetUrl}`);
+    }
+  });
 }
 
 function resolveRendererUrl(hashRoute = ""): string {
@@ -204,6 +218,7 @@ function createMainWindow(): BrowserWindow {
   });
 
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  guardWindowNavigation(win);
 
   let shown = false;
   const revealWindow = () => {
@@ -314,6 +329,7 @@ function toggleFloatingFace(visible?: boolean): void {
     },
   });
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  guardWindowNavigation(win);
   const devUrl = process.env["ONYX_RENDERER_URL"];
   if (devUrl) {
     void win.loadURL(`${devUrl}#/floating-face`);
@@ -488,6 +504,47 @@ if (!gotLock) {
         isEncryptionAvailable: () => safeStorage.isEncryptionAvailable(),
         encryptString: (text) => safeStorage.encryptString(text),
         decryptString: (buf) => safeStorage.decryptString(buf),
+      });
+
+      backend.attachDesktopCaptureBridge({
+        getDisplays: () => {
+          try {
+            const primary = screen.getPrimaryDisplay();
+            return screen.getAllDisplays().map((d, idx) => ({
+              id: String(d.id),
+              label: d.label || `Display ${idx + 1}`,
+              primary: d.id === primary.id,
+              width: d.size.width,
+              height: d.size.height,
+              scaleFactor: d.scaleFactor,
+            }));
+          } catch {
+            return [];
+          }
+        },
+        captureScreen: async (displayId?: string) => {
+          const allDisplays = screen.getAllDisplays();
+          const chosen =
+            (displayId ? allDisplays.find((d) => String(d.id) === displayId) : undefined) ??
+            screen.getPrimaryDisplay();
+          const thumbW = Math.min(1600, Math.max(640, chosen.size.width));
+          const thumbH = Math.min(1000, Math.max(360, chosen.size.height));
+          const sources = await desktopCapturer.getSources({
+            types: ["screen"],
+            thumbnailSize: { width: thumbW, height: thumbH },
+          });
+          const match = sources.find((s) => s.display_id === String(chosen.id)) ?? sources[0];
+          if (!match) {
+            throw new Error("No screen capture source returned by OS/Electron.");
+          }
+          const size = match.thumbnail.getSize();
+          return {
+            displayId: String(match.display_id || chosen.id),
+            width: size.width,
+            height: size.height,
+            dataUrl: match.thumbnail.toDataURL(),
+          };
+        },
       });
 
       const updater = new UpdateManager(app.getVersion());

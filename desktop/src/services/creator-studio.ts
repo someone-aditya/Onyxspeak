@@ -2,8 +2,10 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import JSZip from "jszip";
-import type { CreatorCategory, CreatorProject } from "../../../shared/types";
+import type { CreatorCapabilityInfo, CreatorCategory, CreatorProject } from "../../../shared/types";
+import type { OnyxCore } from "../core";
 import type { LocalDatabase } from "../database/store";
+import type { IntelligenceEngine } from "./intelligence";
 import type { ProviderManager } from "./providers/manager";
 
 function safeJoinInside(rootDir: string, relPath: string): string {
@@ -233,10 +235,90 @@ app.whenReady().then(() => {
 export class CreatorStudioService {
   private readonly db: LocalDatabase;
   private readonly providers: ProviderManager;
+  private readonly intelligence?: IntelligenceEngine;
+  private readonly core?: OnyxCore;
 
-  constructor(db: LocalDatabase, providers: ProviderManager) {
+  constructor(
+    db: LocalDatabase,
+    providers: ProviderManager,
+    intelligence?: IntelligenceEngine,
+    core?: OnyxCore,
+  ) {
     this.db = db;
     this.providers = providers;
+    this.intelligence = intelligence;
+    this.core = core;
+    this.core?.modules.register({
+      id: "creator-studio",
+      name: "CreatorStudioService",
+      version: "1.0.0-beta.1",
+      status: "ready",
+      detail:
+        "Web/app/document/SVG project scaffolding, AI generation, snapshot history, and ZIP export",
+      capabilities: [
+        "writing-and-docs",
+        "web-app-scaffold",
+        "svg-vector-graphics",
+        "honest-media-capabilities",
+      ],
+    });
+  }
+
+  getMediaCapabilities(voiceTtsAvailable = true): CreatorCapabilityInfo[] {
+    const snap = this.db.getSnapshot();
+    const hasTextProvider = Object.values(snap.providers).some(
+      (p) => p.enabled && (p.kind === "local" || p.hasApiKey),
+    );
+    return [
+      {
+        workspace: "writing",
+        label: "Writing & Documents",
+        supported: true,
+        providerBacked: hasTextProvider,
+        summary: hasTextProvider
+          ? "Draft, edit, check, and export Markdown, TXT, PDF, and DOCX documents."
+          : "Local document scaffolding & export active (configure an AI provider for AI drafting).",
+        unavailableReason: null,
+      },
+      {
+        workspace: "code",
+        label: "Web, App & Presentation Builders",
+        supported: true,
+        providerBacked: hasTextProvider,
+        summary:
+          "Interactive HTML/CSS/JS websites, games, slides, Electron scaffolds & sandboxed preview.",
+        unavailableReason: null,
+      },
+      {
+        workspace: "image",
+        label: "Vector SVG Artwork (Raster AI Unavailable)",
+        supported: true,
+        providerBacked: false,
+        summary: "Scalable SVG artwork authoring & live preview are supported.",
+        unavailableReason:
+          "Photorealistic AI raster image generation (Diffusion/DALL-E/Imagen) is not configured in this build.",
+      },
+      {
+        workspace: "audio",
+        label: "Voice Readback (AI Music/Cloning Unavailable)",
+        supported: voiceTtsAvailable,
+        providerBacked: false,
+        summary: voiceTtsAvailable
+          ? "OS Speech Synthesis script readback is active."
+          : "OS speech synthesis unavailable on this host.",
+        unavailableReason:
+          "Generative AI music synthesis and voice cloning backends are not configured.",
+      },
+      {
+        workspace: "video",
+        label: "Video Generation",
+        supported: false,
+        providerBacked: false,
+        summary: "Video generation backend unavailable.",
+        unavailableReason:
+          "AI video synthesis is not configured; ONYX never returns fake video renders.",
+      },
+    ];
   }
 
   list(includeDeleted = false): CreatorProject[] {
@@ -362,20 +444,26 @@ export class CreatorStudioService {
       .map(([k, v]) => `--- ${k} ---\n${v.slice(0, 4000)}`)
       .join("\n\n");
 
-    const res = await this.providers.executeChat({
-      messages: [
-        {
-          role: "system",
-          content:
-            'You are ONYX Creator Studio. Return ONLY valid JSON with shape {"plan": string[], "files": Record<string, string>} containing complete updated source files for the project. Do not wrap in markdown fences.',
-        },
-        {
-          role: "user",
-          content: `Project: ${proj.name} (${proj.category})\nInstruction: ${instruction}\n\nCurrent files:\n${fileList}`,
-        },
-      ],
-      onToken: () => {},
-    });
+    const messages = [
+      {
+        role: "system" as const,
+        content:
+          'You are ONYX Creator Studio. Return ONLY valid JSON with shape {"plan": string[], "files": Record<string, string>} containing complete updated source files for the project. Do not wrap in markdown fences.',
+      },
+      {
+        role: "user" as const,
+        content: `Project: ${proj.name} (${proj.category})\nInstruction: ${instruction}\n\nCurrent files:\n${fileList}`,
+      },
+    ];
+    const res = this.intelligence
+      ? await this.intelligence.execute({
+          messages,
+          taskCategory: "coding",
+        })
+      : await this.providers.executeChat({
+          messages,
+          onToken: () => {},
+        });
 
     const jsonText = res.fullText
       .trim()
@@ -464,6 +552,13 @@ export class CreatorStudioService {
   }
 
   async exportZip(projectId: string, destinationPath: string): Promise<string> {
+    const cleanDest = destinationPath.trim();
+    if (!cleanDest || !cleanDest.toLowerCase().endsWith(".zip")) {
+      throw new Error("ZIP export destination must end with .zip.");
+    }
+    if (fs.existsSync(cleanDest) && fs.statSync(cleanDest).isDirectory()) {
+      throw new Error("ZIP export destination cannot be an existing directory.");
+    }
     const proj = this.db.getSnapshot().projects.find((p) => p.id === projectId);
     if (!proj) throw new Error("Project not found.");
     const zip = new JSZip();
@@ -471,15 +566,15 @@ export class CreatorStudioService {
       zip.file(relPath, content);
     }
     const buf = await zip.generateAsync({ type: "nodebuffer" });
-    fs.writeFileSync(destinationPath, buf);
+    fs.writeFileSync(cleanDest, buf);
     this.db.appendAudit({
       actor: "CreatorStudio",
       action: "export_zip",
-      target: destinationPath,
+      target: cleanDest,
       approved: true,
       result: "success",
     });
-    return destinationPath;
+    return cleanDest;
   }
 
   softDelete(projectId: string): void {

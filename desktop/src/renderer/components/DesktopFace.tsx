@@ -403,7 +403,18 @@ export const DesktopFace: React.FC<DesktopFaceProps> = ({
       eyelid.rotation.x = -Math.PI * 0.48;
       eyeSocketGroup.add(eyelid);
 
-      return { eyeSocketGroup, irisMat, eyelid };
+      return {
+        eyeSocketGroup,
+        scleraGeo,
+        scleraMat,
+        irisGeo,
+        irisMat,
+        pupilGeo,
+        pupilMat,
+        eyelidGeo,
+        eyelidMat,
+        eyelid,
+      };
     }
 
     const leftEye = createArticulatedEye(-1);
@@ -752,6 +763,16 @@ export const DesktopFace: React.FC<DesktopFaceProps> = ({
       haloMat.dispose();
       shadowPlaneGeo.dispose();
       shadowPlaneMat.dispose();
+      for (const eye of [leftEye, rightEye]) {
+        eye.scleraGeo.dispose();
+        eye.scleraMat.dispose();
+        eye.irisGeo.dispose();
+        eye.irisMat.dispose();
+        eye.pupilGeo.dispose();
+        eye.pupilMat.dispose();
+        eye.eyelidGeo.dispose();
+        eye.eyelidMat.dispose();
+      }
       envTarget?.dispose();
       renderer.dispose();
     };

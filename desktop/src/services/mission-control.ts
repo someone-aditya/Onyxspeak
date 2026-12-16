@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import type { AgentType, PendingApproval, TaskItem } from "../../../shared/types";
 import type { LocalDatabase } from "../database/store";
 import type { CreatorStudioService } from "./creator-studio";
+import type { IntelligenceEngine } from "./intelligence";
 import type { KnowledgeLibraryService } from "./knowledge-library";
 import type { ProviderManager } from "./providers/manager";
 
@@ -10,6 +11,7 @@ export class MissionControlService {
   private readonly providers: ProviderManager;
   private readonly knowledge: KnowledgeLibraryService;
   private readonly creator: CreatorStudioService;
+  private readonly intelligence?: IntelligenceEngine;
   private emergencyStopped = false;
 
   constructor(
@@ -17,11 +19,37 @@ export class MissionControlService {
     providers: ProviderManager,
     knowledge: KnowledgeLibraryService,
     creator: CreatorStudioService,
+    intelligence?: IntelligenceEngine,
   ) {
     this.db = db;
     this.providers = providers;
     this.knowledge = knowledge;
     this.creator = creator;
+    this.intelligence = intelligence;
+  }
+
+  recoverInterruptedTasks(): number {
+    const now = new Date().toISOString();
+    let recoveredCount = 0;
+
+    this.db.update((draft) => {
+      for (const task of draft.tasks) {
+        if (task.status === "running") {
+          recoveredCount += 1;
+          task.status = "failed";
+          task.error = "Interrupted by application restart before completion.";
+          task.updatedAt = now;
+          task.logs.push({
+            id: crypto.randomUUID(),
+            timestamp: now,
+            level: "warn",
+            message: "Task marked failed during startup recovery after unexpected shutdown.",
+          });
+        }
+      }
+    });
+
+    return recoveredCount;
   }
 
   listTasks(): TaskItem[] {
@@ -165,22 +193,29 @@ export class MissionControlService {
           `Found ${docs.length} matching Knowledge Library document(s).`,
         );
         const context = docs.map((d) => `[${d.title}]\n${d.content.slice(0, 1500)}`).join("\n\n");
-        const res = await this.providers.executeChat({
-          messages: [
-            {
-              role: "system",
-              content:
-                "You are ONYX Research Agent. Synthesize findings accurately and cite local sources if provided.",
-            },
-            {
-              role: "user",
-              content: context
-                ? `Question: ${task.prompt}\n\nLocal Knowledge Context:\n${context}`
-                : task.prompt,
-            },
-          ],
-          onToken: () => {},
-        });
+        const messages = [
+          {
+            role: "system" as const,
+            content:
+              "You are ONYX Research Agent. Synthesize findings accurately and cite local sources if provided.",
+          },
+          {
+            role: "user" as const,
+            content: context
+              ? `Question: ${task.prompt}\n\nLocal Knowledge Context:\n${context}`
+              : task.prompt,
+          },
+        ];
+        const res = this.intelligence
+          ? await this.intelligence.execute({
+              messages,
+              taskCategory: "research",
+              includesLocalDocumentContext: Boolean(context),
+            })
+          : await this.providers.executeChat({
+              messages,
+              onToken: () => {},
+            });
         output = res.fullText;
       } else if (task.agent === "coding" || task.agent === "design") {
         const proj = this.creator.createProject({
@@ -209,16 +244,22 @@ export class MissionControlService {
         const projects = this.creator.list(false);
         output = `Indexed ${docs.length} Knowledge Library item(s) and ${projects.length} Creator Studio project(s) under ${this.db.dataDir}.`;
       } else {
-        const res = await this.providers.executeChat({
-          messages: [
-            {
-              role: "system",
-              content: `You are ONYX ${task.agent} agent. Provide a concrete, actionable plan with verification steps.`,
-            },
-            { role: "user", content: task.prompt },
-          ],
-          onToken: () => {},
-        });
+        const messages = [
+          {
+            role: "system" as const,
+            content: `You are ONYX ${task.agent} agent. Provide a concrete, actionable plan with verification steps.`,
+          },
+          { role: "user" as const, content: task.prompt },
+        ];
+        const res = this.intelligence
+          ? await this.intelligence.execute({
+              messages,
+              taskCategory: task.agent === "planning" ? "reasoning" : "productivity",
+            })
+          : await this.providers.executeChat({
+              messages,
+              onToken: () => {},
+            });
         output = res.fullText;
       }
 

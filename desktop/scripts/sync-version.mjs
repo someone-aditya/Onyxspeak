@@ -28,7 +28,7 @@ if (rawTag) {
   const normalizedTag = rawTag.replace(/^refs\/tags\//, "").replace(/^v/, "");
   if (!SEMVER_RE.test(normalizedTag)) {
     console.error(
-      `Release tag "${rawTag}" does not match SemVer (expected vX.Y.Z or vX.Y.Z-alpha.N).`,
+      `Release tag "${rawTag}" does not match SemVer (expected vX.Y.Z, vX.Y.Z-alpha.N, or vX.Y.Z-beta.N).`,
     );
     process.exit(1);
   }

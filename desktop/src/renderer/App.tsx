@@ -40,6 +40,9 @@ import {
 const AiModelsView = lazy(() =>
   import("./views/AiModelsView").then((m) => ({ default: m.AiModelsView })),
 );
+const AgentsView = lazy(() =>
+  import("./views/AgentsView").then((m) => ({ default: m.AgentsView })),
+);
 const AssistantView = lazy(() =>
   import("./views/AssistantView").then((m) => ({ default: m.AssistantView })),
 );
@@ -53,8 +56,14 @@ const HomeView = lazy(() => import("./views/HomeView").then((m) => ({ default: m
 const IntegrationsView = lazy(() =>
   import("./views/IntegrationsView").then((m) => ({ default: m.IntegrationsView })),
 );
+const IntelligenceView = lazy(() =>
+  import("./views/IntelligenceView").then((m) => ({ default: m.IntelligenceView })),
+);
 const KnowledgeLibraryView = lazy(() =>
   import("./views/KnowledgeLibraryView").then((m) => ({ default: m.KnowledgeLibraryView })),
+);
+const MemoryView = lazy(() =>
+  import("./views/MemoryView").then((m) => ({ default: m.MemoryView })),
 );
 const MissionControlView = lazy(() =>
   import("./views/MissionControlView").then((m) => ({ default: m.MissionControlView })),
@@ -67,6 +76,34 @@ const SetupWizard = lazy(() =>
 );
 const SystemMonitorView = lazy(() =>
   import("./views/SystemMonitorView").then((m) => ({ default: m.SystemMonitorView })),
+);
+const ToolsView = lazy(() => import("./views/ToolsView").then((m) => ({ default: m.ToolsView })));
+const ComputerControlView = lazy(() =>
+  import("./views/ComputerControlView").then((m) => ({ default: m.ComputerControlView })),
+);
+const ResearchView = lazy(() =>
+  import("./views/ResearchView").then((m) => ({ default: m.ResearchView })),
+);
+const CodingStudioView = lazy(() =>
+  import("./views/CodingStudioView").then((m) => ({ default: m.CodingStudioView })),
+);
+const ProjectsView = lazy(() =>
+  import("./views/ProjectsView").then((m) => ({ default: m.ProjectsView })),
+);
+const OutputsView = lazy(() =>
+  import("./views/OutputsView").then((m) => ({ default: m.OutputsView })),
+);
+const LearningView = lazy(() =>
+  import("./views/LearningView").then((m) => ({ default: m.LearningView })),
+);
+const HardwareView = lazy(() =>
+  import("./views/HardwareView").then((m) => ({ default: m.HardwareView })),
+);
+const ActivityCenterView = lazy(() =>
+  import("./views/ActivityCenterView").then((m) => ({ default: m.ActivityCenterView })),
+);
+const HealthCenterView = lazy(() =>
+  import("./views/HealthCenterView").then((m) => ({ default: m.HealthCenterView })),
 );
 
 function WorkspaceSkeleton() {
@@ -87,9 +124,22 @@ function WorkspaceSkeleton() {
 const VALID_SECTIONS = new Set<NavSectionId>([
   "home",
   "assistant",
+  "intelligence",
+  "agents",
+  "tools",
+  "computer",
+  "research",
+  "coding",
+  "projects",
+  "outputs",
+  "learning",
+  "hardware",
+  "activity",
+  "health",
   "mission-control",
   "creator-studio",
   "knowledge-library",
+  "memory",
   "integrations",
   "ai-models",
   "system-monitor",
@@ -148,6 +198,24 @@ export function App() {
   const rafRef = useRef<number | null>(null);
   const stopRequestedRef = useRef(false);
   const micSessionLockRef = useRef(false);
+  const activeNavRef = useRef<NavSectionId>(activeNav);
+  const bargeInEnabledRef = useRef<boolean>(false);
+  const voiceSpeakingRef = useRef<boolean>(false);
+  const micActiveRef = useRef<boolean>(false);
+  const lastBargeInMsRef = useRef<number>(0);
+
+  useEffect(() => {
+    activeNavRef.current = activeNav;
+  }, [activeNav]);
+
+  useEffect(() => {
+    bargeInEnabledRef.current = Boolean(state?.settings.voice.bargeInEnabled);
+  }, [state?.settings.voice.bargeInEnabled]);
+
+  useEffect(() => {
+    voiceSpeakingRef.current = Boolean(voiceStatus?.speaking);
+    micActiveRef.current = Boolean(voiceStatus?.micActive);
+  }, [voiceStatus?.speaking, voiceStatus?.micActive]);
 
   const pushToast = useCallback((tone: ToastItem["tone"], title: string, detail?: string) => {
     const id = crypto.randomUUID();
@@ -215,6 +283,20 @@ export function App() {
     const offPull = bridge.onOllamaPullProgress((progress) => {
       setPullProgress(progress as OllamaPullProgress);
     });
+    let refreshTimer: number | null = null;
+    const scheduleStateRefresh = () => {
+      if (refreshTimer !== null) return;
+      refreshTimer = window.setTimeout(() => {
+        refreshTimer = null;
+        void bridge
+          .getState()
+          .then(setNormalizedState)
+          .catch(() => {});
+      }, 150);
+    };
+
+    const offAgentEvent = bridge.onAgentEvent(scheduleStateRefresh);
+    const offEcosystemEvent = bridge.onEcosystemEvent(scheduleStateRefresh);
 
     const handleDeviceChange = () => {
       void enumerateAudioInputDevices().then((res) => {
@@ -224,11 +306,23 @@ export function App() {
     handleDeviceChange();
     navigator.mediaDevices?.addEventListener?.("devicechange", handleDeviceChange);
 
+    let tickCount = 0;
     const interval = window.setInterval(async () => {
+      if (document.hidden) return;
+      tickCount += 1;
+      const needsFastMetrics =
+        activeNavRef.current === "home" || activeNavRef.current === "system-monitor";
+      const needsFastVoice = voiceSpeakingRef.current || micActiveRef.current;
+      const shouldFetchMetrics = needsFastMetrics || tickCount % 5 === 0;
+      const shouldFetchVoice = needsFastVoice || tickCount % 4 === 0;
+      if (!shouldFetchMetrics && !shouldFetchVoice) return;
       try {
-        const [m, v] = await Promise.all([bridge.systemMetrics(), bridge.voiceStatus()]);
-        setMetrics(m);
-        setVoiceStatus(v);
+        const [m, v] = await Promise.all([
+          shouldFetchMetrics ? bridge.systemMetrics() : Promise.resolve(null),
+          shouldFetchVoice ? bridge.voiceStatus() : Promise.resolve(null),
+        ]);
+        if (m) setMetrics(m);
+        if (v) setVoiceStatus(v);
       } catch {
         // Ignore transient poll errors
       }
@@ -237,10 +331,25 @@ export function App() {
     return () => {
       offToken();
       offPull();
+      offAgentEvent();
+      offEcosystemEvent();
+      if (refreshTimer !== null) window.clearTimeout(refreshTimer);
       navigator.mediaDevices?.removeEventListener?.("devicechange", handleDeviceChange);
       window.clearInterval(interval);
     };
-  }, [refreshAll]);
+  }, [refreshAll, setNormalizedState]);
+
+  useEffect(() => {
+    if (activeNav !== "home" && activeNav !== "system-monitor") return;
+    try {
+      void getBridge()
+        .systemMetrics()
+        .then(setMetrics)
+        .catch(() => {});
+    } catch {
+      // Bridge unavailable
+    }
+  }, [activeNav]);
 
   useEffect(() => {
     if (!voiceStatus?.speaking) {
@@ -264,6 +373,7 @@ export function App() {
         overrideProviderId?: ProviderId;
         overrideModelId?: string;
         attachments?: AttachmentRef[];
+        useKnowledge?: boolean;
       },
     ) => {
       const bridge = getBridge();
@@ -287,6 +397,7 @@ export function App() {
           attachments: options?.attachments,
           overrideProviderId: options?.overrideProviderId,
           overrideModelId: options?.overrideModelId,
+          useKnowledge: options?.useKnowledge,
         });
         setNormalizedState(res.state);
         if (res.stopped || stopRequestedRef.current) {
@@ -551,7 +662,14 @@ export function App() {
         analyser.getByteTimeDomainData(freqData);
         const rms = calculateRmsAmplitude(freqData);
         setSpeechAmplitude(rms);
-        if (rms > 0.08 && state?.settings.voice.bargeInEnabled) {
+        const nowMs = performance.now();
+        if (
+          rms > 0.08 &&
+          bargeInEnabledRef.current &&
+          voiceSpeakingRef.current &&
+          nowMs - lastBargeInMsRef.current > 600
+        ) {
+          lastBargeInMsRef.current = nowMs;
           void bridge.voiceStopSpeaking();
         }
         rafRef.current = requestAnimationFrame(pollLevel);
@@ -695,7 +813,8 @@ export function App() {
     );
   }
 
-  const pendingApprovalsCount = state.approvals.length;
+  const pendingApprovalsCount =
+    state.approvals.length + state.agentApprovals.filter((a) => a.status === "pending").length;
 
   return (
     <MotionConfig reducedMotion="user">
@@ -849,6 +968,108 @@ export function App() {
                     />
                   )}
 
+                  {activeNav === "intelligence" && (
+                    <IntelligenceView
+                      state={state}
+                      onUpdateSettings={async (patch) => {
+                        const next = await bridge.updateSettings(patch);
+                        setNormalizedState(next);
+                      }}
+                      onNotify={pushToast}
+                    />
+                  )}
+
+                  {activeNav === "agents" && (
+                    <AgentsView
+                      state={state}
+                      onRefreshState={setNormalizedState}
+                      onNotify={pushToast}
+                    />
+                  )}
+
+                  {activeNav === "tools" && (
+                    <ToolsView
+                      state={state}
+                      onRefreshState={setNormalizedState}
+                      onNotify={pushToast}
+                    />
+                  )}
+
+                  {activeNav === "computer" && (
+                    <ComputerControlView
+                      state={state}
+                      onRefreshState={setNormalizedState}
+                      onNotify={pushToast}
+                    />
+                  )}
+
+                  {activeNav === "research" && (
+                    <ResearchView
+                      state={state}
+                      onRefreshState={setNormalizedState}
+                      onNotify={pushToast}
+                    />
+                  )}
+
+                  {activeNav === "coding" && (
+                    <CodingStudioView
+                      state={state}
+                      onRefreshState={setNormalizedState}
+                      onNotify={pushToast}
+                    />
+                  )}
+
+                  {activeNav === "projects" && (
+                    <ProjectsView
+                      state={state}
+                      onRefreshState={setNormalizedState}
+                      onNavigate={setActiveNav}
+                      onNotify={pushToast}
+                    />
+                  )}
+
+                  {activeNav === "outputs" && (
+                    <OutputsView
+                      state={state}
+                      onRefreshState={setNormalizedState}
+                      onNotify={pushToast}
+                    />
+                  )}
+
+                  {activeNav === "learning" && (
+                    <LearningView
+                      state={state}
+                      onRefreshState={setNormalizedState}
+                      onNotify={pushToast}
+                    />
+                  )}
+
+                  {activeNav === "hardware" && (
+                    <HardwareView
+                      state={state}
+                      onRefreshState={setNormalizedState}
+                      onNotify={pushToast}
+                    />
+                  )}
+
+                  {activeNav === "activity" && (
+                    <ActivityCenterView
+                      state={state}
+                      onRefreshState={setNormalizedState}
+                      onNotify={pushToast}
+                      onEmergencyStop={() => {
+                        void bridge.emergencyStop().then((next) => {
+                          setNormalizedState(next);
+                          pushToast("warning", "Emergency stop triggered", "Paused active tasks.");
+                        });
+                      }}
+                    />
+                  )}
+
+                  {activeNav === "health" && (
+                    <HealthCenterView state={state} onNotify={pushToast} />
+                  )}
+
                   {activeNav === "mission-control" && (
                     <MissionControlView
                       state={state}
@@ -867,6 +1088,14 @@ export function App() {
 
                   {activeNav === "knowledge-library" && (
                     <KnowledgeLibraryView
+                      state={state}
+                      onRefreshState={setNormalizedState}
+                      onNotify={pushToast}
+                    />
+                  )}
+
+                  {activeNav === "memory" && (
+                    <MemoryView
                       state={state}
                       onRefreshState={setNormalizedState}
                       onNotify={pushToast}
@@ -925,6 +1154,10 @@ export function App() {
                         setNormalizedState(next);
                         pushToast("info", `Operating mode set to ${operatingMode.toUpperCase()}`);
                       }}
+                      onUpdateSettings={async (patch) => {
+                        const next = await bridge.updateSettings(patch);
+                        setNormalizedState(next);
+                      }}
                       onUpdateProvider={async (id, patch) => {
                         const next = await bridge.updateProvider(id, patch);
                         setNormalizedState(next);
@@ -947,6 +1180,17 @@ export function App() {
                       onRefreshModels={async (id) => {
                         await bridge.refreshModels(id);
                         await refreshAll();
+                      }}
+                      onRefreshAllModels={async () => {
+                        const next = await bridge.refreshAllModels();
+                        setNormalizedState(next);
+                      }}
+                      onInspectModel={async (providerId, modelId) => {
+                        return bridge.inspectModel(providerId, modelId);
+                      }}
+                      onDeleteOllamaModel={async (modelId) => {
+                        const next = await bridge.deleteOllamaModel(modelId);
+                        setNormalizedState(next);
                       }}
                       onProbeLocalRuntimes={async () => {
                         const diag = await bridge.probeLocalRuntimes();

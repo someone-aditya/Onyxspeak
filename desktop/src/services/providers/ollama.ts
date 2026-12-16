@@ -7,10 +7,13 @@ import { isLoopbackEndpoint } from "../../../../shared/mode-router";
 import type {
   LocalRuntimeDiagnostic,
   ModelInfo,
+  ModelInspectionResult,
   OllamaCatalogEntry,
   OllamaPullProgress,
   ProviderConfig,
+  UsageMetrics,
 } from "../../../../shared/types";
+import { estimateHardwareFromModelId, inferRecommendedTasks } from "./model-metadata";
 import type {
   AiProviderAdapter,
   ConnectionTestResult,
@@ -66,14 +69,23 @@ export async function probeOllamaRuntime(endpoint: string): Promise<LocalRuntime
       const tagsRes = await fetch(`${base}/api/tags`, { signal: AbortSignal.timeout(2500) });
       if (tagsRes.ok) {
         const tagsData = (await tagsRes.json()) as {
-          models?: Array<{ name?: string; size?: number }>;
+          models?: Array<{
+            name?: string;
+            size?: number;
+            details?: { parameter_size?: string; quantization_level?: string; family?: string };
+          }>;
         };
         models = (tagsData.models ?? [])
           .filter((m) => typeof m.name === "string" && m.name.length > 0)
           .map((m) => {
             const name = m.name!;
             const sizeLabel = formatSizeGb(m.size);
-            return {
+            const quant = m.details?.quantization_level ?? null;
+            const paramHint = m.details?.parameter_size
+              ? `${name}:${m.details.parameter_size}`
+              : name;
+            const hardwareEstimate = estimateHardwareFromModelId(paramHint, m.size, quant);
+            const baseModel: ModelInfo = {
               id: name,
               name,
               providerId: "ollama" as const,
@@ -81,12 +93,21 @@ export async function probeOllamaRuntime(endpoint: string): Promise<LocalRuntime
               capabilities: {
                 text: true,
                 vision:
-                  name.includes("llava") || name.includes("vision") || name.includes("qwen2.5vl"),
+                  name.includes("llava") ||
+                  name.includes("vision") ||
+                  name.includes("qwen2.5vl") ||
+                  name.includes("gemma3"),
                 audio: false,
                 streaming: true,
-                tools: true,
+                tools: !name.includes("gemma3"),
               },
+              capabilityConfidence: "inferred",
+              hardwareEstimate,
               ...(sizeLabel ? { sizeLabel } : {}),
+            };
+            return {
+              ...baseModel,
+              recommendedTasks: inferRecommendedTasks(baseModel),
             };
           });
       }
@@ -302,6 +323,85 @@ export async function pullOllamaModel(params: {
   });
 }
 
+export async function inspectOllamaModel(
+  endpoint: string,
+  modelId: string,
+): Promise<ModelInspectionResult> {
+  const base = endpoint.replace(/\/$/, "");
+  if (!isLoopbackEndpoint(base)) {
+    throw new Error("Ollama endpoint must be a local loopback URL.");
+  }
+  const res = await fetch(`${base}/api/show`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: modelId }),
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    throw new Error(
+      `Ollama inspect failed (${res.status}): ${errText.slice(0, 200) || res.statusText}`,
+    );
+  }
+  const payload = (await res.json()) as {
+    template?: string;
+    details?: { parameter_size?: string; quantization_level?: string; family?: string };
+    model_info?: Record<string, unknown>;
+  };
+  const paramSize = payload.details?.parameter_size;
+  const quant = payload.details?.quantization_level;
+  const family = payload.details?.family;
+  let contextWindow: number | undefined;
+  if (payload.model_info && typeof payload.model_info === "object") {
+    for (const [k, v] of Object.entries(payload.model_info)) {
+      if (k.endsWith(".context_length") && typeof v === "number" && Number.isFinite(v)) {
+        contextWindow = v;
+        break;
+      }
+    }
+  }
+  const details: Record<string, string> = {};
+  if (paramSize) details["Parameters"] = paramSize;
+  if (quant) details["Quantization"] = quant;
+  if (family) details["Family"] = family;
+  if (contextWindow) details["Context Window"] = `${contextWindow.toLocaleString()} tokens`;
+
+  return {
+    providerId: "ollama",
+    modelId,
+    ...(paramSize ? { parameters: paramSize } : {}),
+    ...(quant ? { quantization: quant } : {}),
+    ...(contextWindow ? { contextWindow } : {}),
+    ...(family ? { family } : {}),
+    templatePresent: Boolean(payload.template),
+    hardwareEstimate: estimateHardwareFromModelId(
+      paramSize ? `${modelId}:${paramSize}` : modelId,
+      undefined,
+      quant ?? null,
+    ),
+    details,
+  };
+}
+
+export async function deleteOllamaModel(endpoint: string, modelId: string): Promise<void> {
+  const base = endpoint.replace(/\/$/, "");
+  if (!isLoopbackEndpoint(base)) {
+    throw new Error("Ollama endpoint must be a local loopback URL.");
+  }
+  const res = await fetch(`${base}/api/delete`, {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: modelId }),
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    throw new Error(
+      `Ollama delete failed (${res.status}): ${errText.slice(0, 200) || res.statusText}`,
+    );
+  }
+}
+
 export class OllamaAdapter implements AiProviderAdapter {
   readonly id = "ollama" as const;
 
@@ -363,6 +463,12 @@ export class OllamaAdapter implements AiProviderAdapter {
     const decoder = new TextDecoder();
     let buffer = "";
     let fullText = "";
+    let usage: UsageMetrics = {
+      promptTokens: null,
+      completionTokens: null,
+      totalTokens: null,
+      reportedByProvider: false,
+    };
 
     while (true) {
       const { value, done } = await reader.read();
@@ -374,11 +480,34 @@ export class OllamaAdapter implements AiProviderAdapter {
         const trimmed = line.trim();
         if (!trimmed) continue;
         try {
-          const parsed = JSON.parse(trimmed) as { message?: { content?: string } };
+          const parsed = JSON.parse(trimmed) as {
+            message?: { content?: string };
+            done?: boolean;
+            prompt_eval_count?: number;
+            eval_count?: number;
+          };
           const token = parsed.message?.content;
           if (token) {
             fullText += token;
             options.onToken(token);
+          }
+          if (
+            parsed.done &&
+            (typeof parsed.prompt_eval_count === "number" || typeof parsed.eval_count === "number")
+          ) {
+            const promptTokens =
+              typeof parsed.prompt_eval_count === "number" ? parsed.prompt_eval_count : null;
+            const completionTokens =
+              typeof parsed.eval_count === "number" ? parsed.eval_count : null;
+            usage = {
+              promptTokens,
+              completionTokens,
+              totalTokens:
+                promptTokens !== null && completionTokens !== null
+                  ? promptTokens + completionTokens
+                  : null,
+              reportedByProvider: true,
+            };
           }
         } catch {
           // Ignore partial NDJSON line
@@ -386,6 +515,42 @@ export class OllamaAdapter implements AiProviderAdapter {
       }
     }
 
-    return { fullText, modelId: options.modelId, providerId: "ollama" };
+    const trailing = buffer.trim();
+    if (trailing) {
+      try {
+        const parsed = JSON.parse(trailing) as {
+          message?: { content?: string };
+          done?: boolean;
+          prompt_eval_count?: number;
+          eval_count?: number;
+        };
+        const token = parsed.message?.content;
+        if (token) {
+          fullText += token;
+          options.onToken(token);
+        }
+        if (
+          parsed.done &&
+          (typeof parsed.prompt_eval_count === "number" || typeof parsed.eval_count === "number")
+        ) {
+          const promptTokens =
+            typeof parsed.prompt_eval_count === "number" ? parsed.prompt_eval_count : null;
+          const completionTokens = typeof parsed.eval_count === "number" ? parsed.eval_count : null;
+          usage = {
+            promptTokens,
+            completionTokens,
+            totalTokens:
+              promptTokens !== null && completionTokens !== null
+                ? promptTokens + completionTokens
+                : null,
+            reportedByProvider: true,
+          };
+        }
+      } catch {
+        // Ignore invalid trailing fragment
+      }
+    }
+
+    return { fullText, modelId: options.modelId, providerId: "ollama", usage };
   }
 }

@@ -1,4 +1,5 @@
-import type { ModelInfo, ProviderConfig } from "../../../../shared/types";
+import type { ModelInfo, ProviderConfig, UsageMetrics } from "../../../../shared/types";
+import { estimateHardwareFromModelId, inferRecommendedTasks } from "./model-metadata";
 import type {
   AiProviderAdapter,
   ConnectionTestResult,
@@ -114,23 +115,30 @@ export class GeminiAdapter implements AiProviderAdapter {
       .filter((m) => (m.supportedGenerationMethods ?? []).includes("generateContent"))
       .map((m) => {
         const id = (m.name ?? "").replace(/^models\//, "");
-        return {
+        const capabilities = {
+          text: true,
+          vision:
+            id.includes("flash") ||
+            id.includes("pro") ||
+            id.includes("gemini-2") ||
+            id.includes("gemini-1.5"),
+          audio: id.includes("flash") || id.includes("gemini-2"),
+          streaming: true,
+          tools: true,
+        };
+        const baseModel: ModelInfo = {
           id,
           name: m.displayName || id,
           providerId: "gemini" as const,
           pricing: "unknown" as const,
-          capabilities: {
-            text: true,
-            vision:
-              id.includes("flash") ||
-              id.includes("pro") ||
-              id.includes("gemini-2") ||
-              id.includes("gemini-1.5"),
-            audio: id.includes("flash") || id.includes("gemini-2"),
-            streaming: true,
-            tools: true,
-          },
+          capabilities,
+          capabilityConfidence: "inferred",
+          hardwareEstimate: estimateHardwareFromModelId(id),
           ...(typeof m.inputTokenLimit === "number" ? { contextWindow: m.inputTokenLimit } : {}),
+        };
+        return {
+          ...baseModel,
+          recommendedTasks: inferRecommendedTasks(baseModel),
         };
       })
       .filter((m) => m.id.length > 0);
@@ -200,6 +208,12 @@ export class GeminiAdapter implements AiProviderAdapter {
     const decoder = new TextDecoder();
     let buffer = "";
     let fullText = "";
+    let usage: UsageMetrics = {
+      promptTokens: null,
+      completionTokens: null,
+      totalTokens: null,
+      reportedByProvider: false,
+    };
 
     while (true) {
       const { value, done } = await reader.read();
@@ -215,7 +229,20 @@ export class GeminiAdapter implements AiProviderAdapter {
         try {
           const parsed = JSON.parse(payload) as {
             candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+            usageMetadata?: {
+              promptTokenCount?: number;
+              candidatesTokenCount?: number;
+              totalTokenCount?: number;
+            };
           };
+          if (parsed.usageMetadata) {
+            usage = {
+              promptTokens: parsed.usageMetadata.promptTokenCount ?? usage.promptTokens,
+              completionTokens: parsed.usageMetadata.candidatesTokenCount ?? usage.completionTokens,
+              totalTokens: parsed.usageMetadata.totalTokenCount ?? usage.totalTokens,
+              reportedByProvider: true,
+            };
+          }
           const parts = parsed.candidates?.[0]?.content?.parts ?? [];
           for (const part of parts) {
             if (part.text) {
@@ -229,6 +256,6 @@ export class GeminiAdapter implements AiProviderAdapter {
       }
     }
 
-    return { fullText, modelId: model, providerId: "gemini" };
+    return { fullText, modelId: model, providerId: "gemini", usage };
   }
 }

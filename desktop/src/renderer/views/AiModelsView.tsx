@@ -6,6 +6,7 @@ import {
   Download,
   ExternalLink,
   HardDrive,
+  Info,
   KeyRound,
   RefreshCw,
   Search,
@@ -17,13 +18,16 @@ import {
   XCircle,
 } from "lucide-react";
 import type {
+  AppSettings,
   CapabilityKey,
   LocalRuntimeDiagnostic,
   ModelInfo,
+  ModelInspectionResult,
   OllamaCatalogEntry,
   OllamaPullProgress,
   OperatingMode,
   ProviderId,
+  TaskCategory,
 } from "../../../../shared/types";
 import { ConfirmDialog } from "../components/ui/ConfirmDialog";
 import {
@@ -46,6 +50,7 @@ interface AiModelsViewProps {
   diskSpace: { freeBytes: number | null; totalBytes: number | null } | null;
   pullProgress: OllamaPullProgress | null;
   onUpdateMode: (mode: OperatingMode, autoAllowLocalFallback?: boolean) => Promise<void>;
+  onUpdateSettings: (patch: Partial<AppSettings>) => Promise<void>;
   onUpdateProvider: (
     providerId: ProviderId,
     patch: { enabled?: boolean; endpoint?: string; defaultModel?: string },
@@ -59,6 +64,9 @@ interface AiModelsViewProps {
     providerId: ProviderId,
   ) => Promise<{ ok: boolean; message: string; latencyMs: number }>;
   onRefreshModels: (providerId: ProviderId) => Promise<void>;
+  onRefreshAllModels: () => Promise<void>;
+  onInspectModel: (providerId: ProviderId, modelId: string) => Promise<ModelInspectionResult>;
+  onDeleteOllamaModel: (modelId: string) => Promise<void>;
   onProbeLocalRuntimes: () => Promise<void>;
   onPullOllamaModel: (modelId: string) => Promise<void>;
   onCancelOllamaPull: (modelId: string) => Promise<void>;
@@ -68,6 +76,16 @@ interface AiModelsViewProps {
 }
 
 const CAPABILITIES: CapabilityKey[] = ["text", "vision", "audio", "streaming", "tools"];
+const ASSIGNABLE_TASKS: TaskCategory[] = [
+  "general",
+  "reasoning",
+  "coding",
+  "research",
+  "summarization",
+  "document-analysis",
+  "creative-writing",
+  "productivity",
+];
 
 function formatGb(bytes: number | null | undefined): string {
   if (bytes === null || bytes === undefined) return "Unavailable";
@@ -81,11 +99,15 @@ export function AiModelsView({
   diskSpace,
   pullProgress,
   onUpdateMode,
+  onUpdateSettings,
   onUpdateProvider,
   onSaveApiKey,
   onDeleteApiKey,
   onTestProvider,
   onRefreshModels,
+  onRefreshAllModels,
+  onInspectModel,
+  onDeleteOllamaModel,
   onProbeLocalRuntimes,
   onPullOllamaModel,
   onCancelOllamaPull,
@@ -97,12 +119,17 @@ export function AiModelsView({
   const [endpointDrafts, setEndpointDrafts] = useState<Partial<Record<ProviderId, string>>>({});
   const [testingId, setTestingId] = useState<ProviderId | null>(null);
   const [probing, setProbing] = useState(false);
+  const [refreshingAll, setRefreshingAll] = useState(false);
   const [confirmPullEntry, setConfirmPullEntry] = useState<OllamaCatalogEntry | null>(null);
   const [confirmDeleteKeyId, setConfirmDeleteKeyId] = useState<ProviderId | null>(null);
+  const [confirmDeleteOllamaId, setConfirmDeleteOllamaId] = useState<string | null>(null);
+  const [inspectedModel, setInspectedModel] = useState<ModelInspectionResult | null>(null);
+  const [inspectingKey, setInspectingKey] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [capFilter, setCapFilter] = useState<CapabilityKey | "all">("all");
   const [providerFilter, setProviderFilter] = useState<ProviderId | "all">("all");
+  const [scopeFilter, setScopeFilter] = useState<"all" | "local" | "cloud">("all");
 
   const providers = Object.values(state.providers);
   const installedOllamaIds = new Set((state.cachedModels.ollama ?? []).map((m) => m.id));
@@ -130,6 +157,8 @@ export function AiModelsView({
       }
     }
     return merged.filter((m) => {
+      const providerKind = state.providers[m.providerId]?.kind ?? "cloud";
+      if (scopeFilter !== "all" && providerKind !== scopeFilter) return false;
       if (providerFilter !== "all" && m.providerId !== providerFilter) return false;
       if (capFilter !== "all" && !m.capabilities[capFilter]) return false;
       if (search.trim()) {
@@ -138,7 +167,15 @@ export function AiModelsView({
       }
       return true;
     });
-  }, [providers, state.cachedModels, providerFilter, capFilter, search]);
+  }, [
+    providers,
+    state.providers,
+    state.cachedModels,
+    scopeFilter,
+    providerFilter,
+    capFilter,
+    search,
+  ]);
 
   const handleSaveKey = async (id: ProviderId) => {
     const val = (keyInputs[id] ?? "").trim();
@@ -165,6 +202,32 @@ export function AiModelsView({
       await onProbeLocalRuntimes();
     } finally {
       setProbing(false);
+    }
+  };
+
+  const handleRefreshAll = async () => {
+    setRefreshingAll(true);
+    setFeedback(null);
+    try {
+      await onRefreshAllModels();
+      setFeedback("Refreshed models across enabled local and cloud providers.");
+    } catch (err) {
+      setFeedback(err instanceof Error ? err.message : "Failed to refresh models.");
+    } finally {
+      setRefreshingAll(false);
+    }
+  };
+
+  const handleInspect = async (providerId: ProviderId, modelId: string) => {
+    const key = `${providerId}:${modelId}`;
+    setInspectingKey(key);
+    try {
+      const info = await onInspectModel(providerId, modelId);
+      setInspectedModel(info);
+    } catch (err) {
+      setFeedback(err instanceof Error ? err.message : "Failed to inspect model.");
+    } finally {
+      setInspectingKey(null);
     }
   };
 
@@ -588,19 +651,43 @@ export function AiModelsView({
       {/* Model Directory */}
       <Card className="p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-display text-sm font-semibold text-[#E4E7EC]">
-            Model Selector &amp; Capabilities
-          </h2>
+          <div>
+            <h2 className="font-display text-sm font-semibold text-[#E4E7EC]">
+              Model Hub &amp; Capabilities
+            </h2>
+            <p className="text-[11px] text-[#94A3B8]">
+              Inspect hardware estimates, assign models per task category, or set your active
+              default.
+            </p>
+          </div>
           <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              variant="accent-outline"
+              loading={refreshingAll}
+              onClick={() => void handleRefreshAll()}
+            >
+              {!refreshingAll && <RefreshCw className="size-3.5" />}
+              {refreshingAll ? "Refreshing…" : "Refresh All"}
+            </Button>
             <div className="relative">
               <Search className="pointer-events-none absolute left-2.5 top-2.5 size-3.5 text-[#64748B]" />
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search models…"
-                className="w-48 pl-8"
+                className="w-44 pl-8"
               />
             </div>
+            <Select
+              value={scopeFilter}
+              onChange={(e) => setScopeFilter(e.target.value as "all" | "local" | "cloud")}
+              aria-label="Filter models by local or cloud"
+            >
+              <option value="all">Local &amp; Cloud</option>
+              <option value="local">Local Only</option>
+              <option value="cloud">Cloud Only</option>
+            </Select>
             <Select
               value={providerFilter}
               onChange={(e) => setProviderFilter(e.target.value as ProviderId | "all")}
@@ -628,25 +715,63 @@ export function AiModelsView({
           </div>
         </div>
 
+        {inspectedModel && (
+          <Card variant="highlight" className="p-4 space-y-2.5 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Info className="size-4 text-[#38BDF8]" />
+                <span className="font-mono font-semibold text-[#E4E7EC]">
+                  {inspectedModel.providerId} / {inspectedModel.modelId}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInspectedModel(null)}
+                aria-label="Close model inspection"
+                className="rounded p-1 text-[#94A3B8] hover:text-[#E2E8F0]"
+              >
+                <X className="size-3.5" />
+              </button>
+            </div>
+            <p className="font-mono text-[11px] text-[#38BDF8] tabular-nums">
+              {inspectedModel.hardwareEstimate.note}
+            </p>
+            <div className="grid gap-2 border-t border-[#262A33] pt-2.5 sm:grid-cols-2 lg:grid-cols-4">
+              {Object.entries(inspectedModel.details).map(([k, v]) => (
+                <div key={k} className="truncate">
+                  <span className="text-[#64748B]">{k}: </span>
+                  <span className="font-mono text-[#E2E8F0]">{v}</span>
+                </div>
+              ))}
+            </div>
+          </Card>
+        )}
+
         {allModels.length === 0 ? (
           <EmptyState
             icon={<Cpu className="size-4" />}
             title="No matching models cached"
-            description='Click "Fetch Models" on a provider or "Refresh & Probe Runtimes" above to populate live models.'
+            description='Click "Refresh All" or "Refresh & Probe Runtimes" above to populate live models.'
           />
         ) : (
-          <div className="grid gap-2.5 md:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
             {allModels.map((m) => {
               const key = `${m.providerId}:${m.id}`;
               const isFavorite = state.settings.favoriteModelKeys.includes(key);
               const isDefault =
                 state.settings.activeProviderId === m.providerId &&
                 state.settings.activeModelId === m.id;
+              const capsSummary = CAPABILITIES.filter((c) => m.capabilities[c]).join(" · ");
+              const ramLabel =
+                m.hardwareEstimate?.estimatedRamGb !== null &&
+                m.hardwareEstimate?.estimatedRamGb !== undefined
+                  ? `~${m.hardwareEstimate.estimatedRamGb} GB RAM`
+                  : null;
 
               return (
                 <div
                   key={key}
-                  className={`flex flex-col justify-between rounded-lg border p-3 text-xs ${
+                  className={`flex flex-col justify-between rounded-lg border p-3.5 text-xs ${
                     isDefault ? "border-[#38BDF8] bg-[#38BDF8]/10" : "border-[#262A33] bg-[#060709]"
                   }`}
                 >
@@ -655,52 +780,106 @@ export function AiModelsView({
                       <span className="truncate font-mono font-medium text-[#E2E8F0]" title={m.id}>
                         {m.name}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => void onToggleFavoriteModel(m.providerId, m.id)}
-                        aria-label="Toggle favorite"
-                        className={
-                          isFavorite ? "text-amber-300" : "text-[#64748B] hover:text-[#E2E8F0]"
-                        }
-                      >
-                        <Star className="size-3.5" fill={isFavorite ? "currentColor" : "none"} />
-                      </button>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => void handleInspect(m.providerId, m.id)}
+                          aria-label={`Inspect ${m.id}`}
+                          className="text-[#94A3B8] hover:text-[#38BDF8]"
+                          title="Inspect model metadata & hardware estimate"
+                        >
+                          <Info className="size-3.5" />
+                        </button>
+                        {m.providerId === "ollama" && (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteOllamaId(m.id)}
+                            aria-label={`Delete local model ${m.id}`}
+                            className="text-[#64748B] hover:text-red-300"
+                            title="Delete local Ollama model"
+                          >
+                            <Trash2 className="size-3.5" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => void onToggleFavoriteModel(m.providerId, m.id)}
+                          aria-label="Toggle favorite"
+                          className={
+                            isFavorite ? "text-amber-300" : "text-[#64748B] hover:text-[#E2E8F0]"
+                          }
+                        >
+                          <Star className="size-3.5" fill={isFavorite ? "currentColor" : "none"} />
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
-                      <span className="rounded bg-[#171A20] px-1.5 py-0.5 text-[#94A3B8]">
-                        {m.providerId}
-                      </span>
+
+                    <div className="font-mono text-[11px] text-[#94A3B8] tabular-nums">
+                      <span className="text-[#E2E8F0]">{m.providerId}</span>
+                      <span> · </span>
                       <span
-                        className={`rounded px-1.5 py-0.5 uppercase ${
+                        className={
                           m.pricing === "local"
-                            ? "bg-[#A78BFA]/15 text-[#A78BFA]"
+                            ? "text-[#A78BFA]"
                             : m.pricing === "free"
-                              ? "bg-emerald-500/15 text-emerald-300"
-                              : "bg-[#171A20] text-[#94A3B8]"
-                        }`}
+                              ? "text-emerald-300"
+                              : "text-[#94A3B8]"
+                        }
                       >
                         {m.pricing}
                       </span>
-                      {CAPABILITIES.filter((c) => m.capabilities[c]).map((c) => (
-                        <span
-                          key={c}
-                          className="rounded border border-[#262A33] px-1 py-0.5 text-[#94A3B8]"
-                        >
-                          {c}
-                        </span>
-                      ))}
+                      {ramLabel && (
+                        <>
+                          <span> · </span>
+                          <span>{ramLabel}</span>
+                        </>
+                      )}
+                      {(m.sizeLabel || m.contextWindow) && (
+                        <>
+                          <span> · </span>
+                          <span>
+                            {m.sizeLabel || `${Math.round((m.contextWindow ?? 0) / 1000)}k ctx`}
+                          </span>
+                        </>
+                      )}
+                    </div>
+
+                    <div className="text-[11px] text-[#64748B]">
+                      {capsSummary || "text"}
+                      {inspectingKey === key ? " · inspecting…" : ""}
                     </div>
                   </div>
 
-                  <div className="mt-3 flex items-center justify-between border-t border-[#262A33] pt-2">
-                    <span className="text-[10px] text-[#64748B] tabular-nums">
-                      {m.sizeLabel ||
-                        (m.contextWindow ? `${Math.round(m.contextWindow / 1000)}k ctx` : "")}
-                    </span>
+                  <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#262A33] pt-2.5">
+                    <Select
+                      aria-label={`Assign ${m.id} to task`}
+                      value=""
+                      onChange={(e) => {
+                        const task = e.target.value as TaskCategory;
+                        if (!task) return;
+                        void onUpdateSettings({
+                          taskModelAssignments: {
+                            ...state.settings.taskModelAssignments,
+                            [task]: { providerId: m.providerId, modelId: m.id },
+                          },
+                        }).then(() => {
+                          setFeedback(`Assigned ${m.id} to ${task} tasks.`);
+                        });
+                      }}
+                      className="max-w-[130px] py-1 text-[11px]"
+                    >
+                      <option value="">Assign Task…</option>
+                      {ASSIGNABLE_TASKS.map((t) => (
+                        <option key={t} value={t}>
+                          {t}
+                        </option>
+                      ))}
+                    </Select>
+
                     <button
                       type="button"
                       onClick={() => void onSetDefaultModel(m.providerId, m.id)}
-                      className="inline-flex items-center gap-1 font-medium text-[#38BDF8] hover:underline"
+                      className="inline-flex items-center gap-1 font-medium text-[#38BDF8] hover:underline whitespace-nowrap"
                     >
                       {isDefault && <CheckCircle2 className="size-3" />}
                       {isDefault ? "Active Default" : "Set Active"}
@@ -743,6 +922,29 @@ export function AiModelsView({
           const id = confirmDeleteKeyId;
           setConfirmDeleteKeyId(null);
           void onDeleteApiKey(id);
+        }}
+      />
+
+      <ConfirmDialog
+        open={confirmDeleteOllamaId !== null}
+        title="Delete local Ollama model?"
+        description={
+          confirmDeleteOllamaId
+            ? `This permanently deletes "${confirmDeleteOllamaId}" from your local Ollama storage. Re-downloading will be required to use it offline again.`
+            : ""
+        }
+        confirmLabel="Delete Local Model"
+        tone="danger"
+        onCancel={() => setConfirmDeleteOllamaId(null)}
+        onConfirm={() => {
+          if (!confirmDeleteOllamaId) return;
+          const id = confirmDeleteOllamaId;
+          setConfirmDeleteOllamaId(null);
+          void onDeleteOllamaModel(id)
+            .then(() => setFeedback(`Deleted local model ${id}.`))
+            .catch((err) =>
+              setFeedback(err instanceof Error ? err.message : "Failed to delete model."),
+            );
         }}
       />
     </div>

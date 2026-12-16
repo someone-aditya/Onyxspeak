@@ -20,14 +20,66 @@ import type { DesktopAppState } from "../../types";
 const NAV_LABELS: Record<NavSectionId, { title: string; subtitle: string }> = {
   home: { title: "Home", subtitle: "Command hub & digital presence" },
   assistant: { title: "Assistant", subtitle: "Voice, conversation, dictation & commands" },
+  intelligence: {
+    title: "Intelligence Engine",
+    subtitle: "Task routing, privacy policies & execution telemetry",
+  },
+  agents: {
+    title: "Agent Center",
+    subtitle: "6 specialized agents, approval gates & sandboxing",
+  },
+  tools: {
+    title: "Tool Ecosystem",
+    subtitle: "16 Zod-validated tools, risk policies & audit log",
+  },
+  computer: {
+    title: "Computer Control",
+    subtitle: "Permissioned automation, screen vision & workflow builder",
+  },
+  research: {
+    title: "Research Studio",
+    subtitle: "Multi-mode web & local RAG synthesis with citations",
+  },
+  coding: {
+    title: "Coding Studio",
+    subtitle: "Confined workspace tree, AI patches & allowlisted tests",
+  },
+  projects: {
+    title: "ONYX Projects",
+    subtitle: "Unified workspaces, milestones & linked resources",
+  },
+  outputs: {
+    title: "Output Manager",
+    subtitle: "Generated PDF, DOCX, Markdown & CSV export archive",
+  },
+  learning: {
+    title: "Learning Engine",
+    subtitle: "Feedback ledger & bounded adaptive routing preferences",
+  },
+  hardware: {
+    title: "Hardware Intelligence",
+    subtitle: "CPU/RAM/GPU inspection & honest model fit compatibility",
+  },
+  activity: {
+    title: "Activity Center",
+    subtitle: "Live agents, workflows, research runs & model downloads",
+  },
+  health: {
+    title: "Health Center",
+    subtitle: "Subsystem probes, registered modules & redacted diagnostics",
+  },
   "mission-control": { title: "Mission Control", subtitle: "Agents, queues & approval gates" },
   "creator-studio": { title: "Creator Studio", subtitle: "Build, preview & export workspaces" },
   "knowledge-library": {
     title: "Knowledge Library",
-    subtitle: "Local documents, notes & summaries",
+    subtitle: "Collections, chunked docs & verified RAG",
+  },
+  memory: {
+    title: "Memory Center",
+    subtitle: "Persistent memories, approvals & revision history",
   },
   integrations: { title: "Integrations", subtitle: "Local apps, permissions & security log" },
-  "ai-models": { title: "AI Models", subtitle: "Providers, Ollama downloads & mode routing" },
+  "ai-models": { title: "Model Hub", subtitle: "Providers, local runtimes & model catalog" },
   "system-monitor": { title: "System Monitor", subtitle: "Live hardware & runtime telemetry" },
   settings: { title: "Settings", subtitle: "Profiles, voice, privacy & backups" },
 };
@@ -98,8 +150,23 @@ export function TopBar({
       .filter((d) => !q || `${d.title} ${d.folder}`.toLowerCase().includes(q))
       .slice(0, 4);
 
-    return { sections, conversations, projects, docs };
-  }, [query, state.conversations, state.projects, state.knowledge]);
+    const onyxProjects = state.onyxProjects
+      .filter((p) => !q || `${p.name} ${p.type}`.toLowerCase().includes(q))
+      .slice(0, 4);
+
+    const researchRuns = state.researchProjects
+      .filter((r) => !q || `${r.title} ${r.objective}`.toLowerCase().includes(q))
+      .slice(0, 4);
+
+    return { sections, conversations, projects, docs, onyxProjects, researchRuns };
+  }, [
+    query,
+    state.conversations,
+    state.projects,
+    state.knowledge,
+    state.onyxProjects,
+    state.researchProjects,
+  ]);
 
   return (
     <>
@@ -390,6 +457,58 @@ export function TopBar({
                           <span className="truncate">{d.title}</span>
                         </span>
                         <span className="font-mono text-[10px] text-[#94A3B8]">{d.folder}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {searchResults.onyxProjects.length > 0 && (
+                  <div className="space-y-1">
+                    <div className="px-2 font-mono text-[10px] tracking-wider text-[#64748B] uppercase">
+                      ONYX Projects
+                    </div>
+                    {searchResults.onyxProjects.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => {
+                          onNavigate("projects");
+                          onCloseSearch();
+                          setQuery("");
+                        }}
+                        className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left hover:bg-[#171A20]"
+                      >
+                        <span className="flex items-center gap-2 truncate text-[#E2E8F0]">
+                          <FolderKanban className="size-3.5 shrink-0 text-[#38BDF8]" />
+                          <span className="truncate">{p.name}</span>
+                        </span>
+                        <span className="font-mono text-[10px] text-[#94A3B8]">{p.type}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {searchResults.researchRuns.length > 0 && (
+                  <div className="space-y-1">
+                    <div className="px-2 font-mono text-[10px] tracking-wider text-[#64748B] uppercase">
+                      Research Studio
+                    </div>
+                    {searchResults.researchRuns.map((r) => (
+                      <button
+                        key={r.id}
+                        type="button"
+                        onClick={() => {
+                          onNavigate("research");
+                          onCloseSearch();
+                          setQuery("");
+                        }}
+                        className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left hover:bg-[#171A20]"
+                      >
+                        <span className="flex items-center gap-2 truncate text-[#E2E8F0]">
+                          <Search className="size-3.5 shrink-0 text-[#38BDF8]" />
+                          <span className="truncate">{r.title}</span>
+                        </span>
+                        <span className="font-mono text-[10px] text-[#94A3B8]">{r.mode}</span>
                       </button>
                     ))}
                   </div>

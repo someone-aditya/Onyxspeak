@@ -90,6 +90,15 @@ export function parseVoiceCommand(transcript: string): ParsedVoiceCommand {
   const navMap: Array<[string[], NavSectionId, string]> = [
     [["open home", "go home", "show home"], "home", "Home"],
     [["open assistant", "open chat", "talk"], "assistant", "Assistant"],
+    [["research studio", "open research", "deep research"], "research", "Research Studio"],
+    [["coding studio", "open coding", "code editor"], "coding", "Coding Studio"],
+    [["project manager", "open projects", "show projects"], "projects", "Projects"],
+    [["output library", "open outputs", "show exports"], "outputs", "Output Library"],
+    [["open intelligence", "intelligence engine", "routing"], "intelligence", "Intelligence"],
+    [["agent center", "open agents", "show agents"], "agents", "Agent Center"],
+    [["tool center", "open tools", "show tools"], "tools", "Tool Center"],
+    [["computer control", "open computer", "desktop automation"], "computer", "Computer Control"],
+    [["memory center", "open memory", "show memories"], "memory", "Memory Center"],
     [["mission control", "open tasks", "show tasks"], "mission-control", "Mission Control"],
     [["creator studio", "open studio", "writing mode"], "creator-studio", "Creator Studio"],
     [
@@ -98,8 +107,20 @@ export function parseVoiceCommand(transcript: string): ParsedVoiceCommand {
       "Knowledge Library",
     ],
     [["integrations", "open plugins"], "integrations", "Integrations"],
-    [["ai models", "providers", "open models"], "ai-models", "AI Models"],
-    [["system monitor", "system info", "system health"], "system-monitor", "System Monitor"],
+    [["ai models", "providers", "open models", "model hub"], "ai-models", "Model Hub"],
+    [["learning center", "open learning", "model performance"], "learning", "Learning Center"],
+    [
+      ["hardware intelligence", "open hardware", "gpu specs", "hardware check"],
+      "hardware",
+      "Hardware Intelligence",
+    ],
+    [["activity center", "open activity", "running tasks"], "activity", "Activity Center"],
+    [
+      ["system health", "open diagnostics", "diagnostics", "health center"],
+      "health",
+      "Health & Diagnostics",
+    ],
+    [["system monitor", "system info"], "system-monitor", "System Monitor"],
     [["open settings", "preferences"], "settings", "Settings"],
   ];
 

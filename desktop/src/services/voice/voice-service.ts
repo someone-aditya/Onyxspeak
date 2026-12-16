@@ -425,6 +425,15 @@ export class VoiceService {
     operatingMode: "online" | "offline" | "auto",
   ): Promise<VoiceTranscriptionResult> {
     const endpoint = voice.sttEndpoint.trim().replace(/\/+$/, "") || "https://api.openai.com/v1";
+    let parsedEndpoint: URL;
+    try {
+      parsedEndpoint = new URL(endpoint);
+    } catch {
+      throw new Error("Invalid Speech-to-Text endpoint URL.");
+    }
+    if (parsedEndpoint.protocol !== "https:" && parsedEndpoint.protocol !== "http:") {
+      throw new Error("Speech-to-Text endpoint must use http:// or https://.");
+    }
     const isLocal = isLoopbackEndpoint(endpoint);
     if (operatingMode === "offline" && !isLocal) {
       throw new Error(

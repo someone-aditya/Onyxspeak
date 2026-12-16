@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   CheckCircle2,
   Download,
+  FileOutput,
   History,
   Monitor,
   Play,
@@ -12,7 +13,11 @@ import {
   Trash2,
   Wand2,
 } from "lucide-react";
-import type { CreatorCategory } from "../../../../shared/types";
+import type {
+  CreatorCapabilityInfo,
+  CreatorCategory,
+  OutputFormat,
+} from "../../../../shared/types";
 import { ConfirmDialog } from "../components/ui/ConfirmDialog";
 import {
   Button,
@@ -59,6 +64,14 @@ export function CreatorStudioView({
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [previewViewport, setPreviewViewport] = useState<PreviewViewport>("desktop");
+  const [capabilities, setCapabilities] = useState<CreatorCapabilityInfo[]>([]);
+
+  useEffect(() => {
+    void getBridge()
+      .creatorGetCapabilities()
+      .then((cap) => setCapabilities(cap as CreatorCapabilityInfo[]))
+      .catch(() => {});
+  }, []);
 
   const project = activeProjects.find((p) => p.id === selectedId) ?? activeProjects[0] ?? null;
   const fileNames = useMemo(() => (project ? Object.keys(project.files) : []), [project]);
@@ -118,8 +131,11 @@ export function CreatorStudioView({
               Build, Preview, Check &amp; Export Real Projects
             </h1>
             <p className="text-[11px] text-[#94A3B8]">
-              Code, Web, SVG &amp; Document workspaces are powered by your configured AI model.
-              Raster image, audio &amp; video generation backends are not configured.
+              {capabilities.length > 0
+                ? capabilities
+                    .map((c) => `${c.label}: ${c.supported ? "Ready" : "Unavailable"}`)
+                    .join(" · ")
+                : "Code, Web, SVG & Document workspaces are powered by your configured AI model. Raster image, audio & video generation backends are not configured."}
             </p>
           </div>
           <form onSubmit={handleCreate} className="flex flex-wrap items-center gap-2">
@@ -234,6 +250,43 @@ export function CreatorStudioView({
               >
                 <Download className="size-3.5" /> Export ZIP
               </Button>
+              {activeFile && (
+                <div className="grid grid-cols-2 gap-1.5">
+                  {(["pdf", "docx", "md", "txt"] as OutputFormat[]).map((fmt) => (
+                    <Button
+                      key={fmt}
+                      size="sm"
+                      onClick={async () => {
+                        try {
+                          const res = (await getBridge().outputExportDialog({
+                            title: `${project.name} - ${activeFile}`,
+                            format: fmt,
+                            content: activeContent,
+                            sourceType: "creator",
+                            sourceId: project.id,
+                          })) as { record: { filePath: string }; state: DesktopAppState } | null;
+                          if (!res) return;
+                          onRefreshState(res.state);
+                          setStatusMsg(`Exported ${fmt.toUpperCase()} to ${res.record.filePath}`);
+                          onNotify?.(
+                            "success",
+                            `Exported ${fmt.toUpperCase()}`,
+                            res.record.filePath,
+                          );
+                        } catch (err) {
+                          onNotify?.(
+                            "error",
+                            "Export failed",
+                            err instanceof Error ? err.message : undefined,
+                          );
+                        }
+                      }}
+                    >
+                      <FileOutput className="size-3" /> {fmt.toUpperCase()}
+                    </Button>
+                  ))}
+                </div>
+              )}
               <Button variant="danger" className="w-full" onClick={() => setConfirmDelete(true)}>
                 <Trash2 className="size-3.5" /> Move to Recovery
               </Button>

@@ -1,36 +1,92 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import type { KnowledgeDocument } from "../../../shared/types";
+import {
+  DEFAULT_KNOWLEDGE_COLLECTION_ID,
+  createDefaultKnowledgeCollection,
+} from "../../../shared/state-normalizer";
+import type {
+  KnowledgeChunk,
+  KnowledgeDocument,
+  KnowledgeDocumentMeta,
+} from "../../../shared/types";
 import type { LocalDatabase } from "../database/store";
+import type { IntelligenceEngine } from "./intelligence";
+import {
+  chunkDocumentText,
+  computeDocumentChecksum,
+  extractPdfText,
+} from "./knowledge/document-parser";
 import type { ProviderManager } from "./providers/manager";
-
-function extractPdfPrintableText(buffer: Buffer): string {
-  // Lightweight pure-JS text stream extraction for uncompressed PDF text operators;
-  // reports clearly if the PDF uses compressed streams or scanned images.
-  const latin = buffer.toString("latin1");
-  const matches = latin.match(/\(([^()]{2,200})\)\s*Tj/g) ?? [];
-  const extracted = matches
-    .map((m) =>
-      m
-        .replace(/^\(/, "")
-        .replace(/\)\s*Tj$/, "")
-        .replace(/\\([()\\])/g, "$1"),
-    )
-    .join(" ")
-    .replace(/\s+/g, " ")
-    .trim();
-  if (extracted.length > 20) return extracted;
-  return "[PDF imported: compressed or image-based PDF detected. Plaintext extraction requires text-layer PDFs or external OCR.]";
-}
 
 export class KnowledgeLibraryService {
   private readonly db: LocalDatabase;
   private readonly providers: ProviderManager;
+  private readonly intelligence?: IntelligenceEngine;
 
-  constructor(db: LocalDatabase, providers: ProviderManager) {
+  constructor(db: LocalDatabase, providers: ProviderManager, intelligence?: IntelligenceEngine) {
     this.db = db;
     this.providers = providers;
+    this.intelligence = intelligence;
+  }
+
+  private indexSync(
+    doc: KnowledgeDocument,
+    parserEngine: string,
+    warning: string | null = null,
+  ): void {
+    const folderName = doc.folder.trim() || "General";
+    const now = new Date().toISOString();
+
+    this.db.update((draft) => {
+      if (draft.knowledgeCollections.length === 0) {
+        draft.knowledgeCollections.push(createDefaultKnowledgeCollection());
+      }
+      let col = draft.knowledgeCollections.find(
+        (c) => c.name.toLowerCase() === folderName.toLowerCase(),
+      );
+      if (!col) {
+        col =
+          folderName.toLowerCase() === "general"
+            ? createDefaultKnowledgeCollection()
+            : {
+                id: `col-${crypto.randomUUID().slice(0, 8)}`,
+                name: folderName,
+                description: `Local collection: ${folderName}`,
+                createdAt: now,
+                updatedAt: now,
+              };
+        if (!draft.knowledgeCollections.some((c) => c.id === col!.id)) {
+          draft.knowledgeCollections.push(col);
+        }
+      }
+
+      const drafts = chunkDocumentText(doc.content);
+      const chunks: KnowledgeChunk[] = drafts.map((ch) => ({
+        id: crypto.randomUUID(),
+        documentId: doc.id,
+        collectionId: col?.id ?? DEFAULT_KNOWLEDGE_COLLECTION_ID,
+        chunkIndex: ch.chunkIndex,
+        sectionTitle: ch.sectionTitle,
+        content: ch.content,
+        charStart: ch.charStart,
+        charEnd: ch.charEnd,
+        tokenEstimate: ch.tokenEstimate,
+      }));
+      const meta: KnowledgeDocumentMeta = {
+        documentId: doc.id,
+        collectionId: col?.id ?? DEFAULT_KNOWLEDGE_COLLECTION_ID,
+        checksum: computeDocumentChecksum(doc.content),
+        parserEngine,
+        chunkCount: chunks.length,
+        indexedAt: now,
+        embeddingMode: "lexical",
+        warning,
+      };
+      draft.knowledgeChunks = draft.knowledgeChunks.filter((c) => c.documentId !== doc.id);
+      draft.knowledgeChunks.push(...chunks);
+      draft.knowledgeDocMeta[doc.id] = meta;
+    });
   }
 
   list(): KnowledgeDocument[] {
@@ -41,7 +97,18 @@ export class KnowledgeLibraryService {
     const stat = fs.statSync(filePath);
     const ext = path.extname(filePath).toLowerCase();
     const rawBuf = fs.readFileSync(filePath);
-    const content = ext === ".pdf" ? extractPdfPrintableText(rawBuf) : rawBuf.toString("utf-8");
+    let content = "";
+    let warning: string | null = null;
+    let parserEngine = "utf8-text";
+
+    if (ext === ".pdf") {
+      const pdfRes = extractPdfText(rawBuf);
+      content = pdfRes.text;
+      warning = pdfRes.warning;
+      parserEngine = "pdf-stream-zlib";
+    } else {
+      content = rawBuf.toString("utf-8");
+    }
 
     const doc: KnowledgeDocument = {
       id: crypto.randomUUID(),
@@ -59,6 +126,7 @@ export class KnowledgeLibraryService {
     this.db.update((draft) => {
       draft.knowledge.unshift(doc);
     });
+    this.indexSync(doc, parserEngine, warning);
     this.db.appendAudit({
       actor: "KnowledgeLibrary",
       action: "import_file",
@@ -85,6 +153,7 @@ export class KnowledgeLibraryService {
     this.db.update((draft) => {
       draft.knowledge.unshift(doc);
     });
+    this.indexSync(doc, "markdown-note");
     return doc;
   }
 
@@ -101,6 +170,8 @@ export class KnowledgeLibraryService {
   delete(id: string): void {
     this.db.update((draft) => {
       draft.knowledge = draft.knowledge.filter((d) => d.id !== id);
+      draft.knowledgeChunks = draft.knowledgeChunks.filter((c) => c.documentId !== id);
+      delete draft.knowledgeDocMeta[id];
     });
   }
 
@@ -135,20 +206,27 @@ export class KnowledgeLibraryService {
     const doc = this.db.getSnapshot().knowledge.find((d) => d.id === id);
     if (!doc) throw new Error("Document not found.");
     const snippet = doc.content.slice(0, 12000);
-    const res = await this.providers.executeChat({
-      messages: [
-        {
-          role: "system",
-          content:
-            "Summarize the provided local document clearly with key takeaways and action items.",
-        },
-        {
-          role: "user",
-          content: `Title: ${doc.title}\n\n${snippet}`,
-        },
-      ],
-      onToken: () => {},
-    });
+    const messages = [
+      {
+        role: "system" as const,
+        content:
+          "Summarize the provided local document clearly with key takeaways and action items.",
+      },
+      {
+        role: "user" as const,
+        content: `Title: ${doc.title}\n\n${snippet}`,
+      },
+    ];
+    const res = this.intelligence
+      ? await this.intelligence.execute({
+          messages,
+          taskCategory: "summarization",
+          includesLocalDocumentContext: true,
+        })
+      : await this.providers.executeChat({
+          messages,
+          onToken: () => {},
+        });
 
     let updatedDoc = doc;
     this.db.update((draft) => {

@@ -102,16 +102,22 @@ export class IntegrationsService {
       return { ok: false, message: "Permission denied: enable File Operations in Permissions." };
     }
 
+    const safeArgs = args.filter((a) => typeof a === "string" && !/[|;&$`<>]/.test(a));
+    if (safeArgs.length !== args.length) {
+      return { ok: false, message: "Blocked unsafe characters in launch arguments." };
+    }
+
     try {
-      const child = spawn(plugin.executableHint, args, {
+      const child = spawn(plugin.executableHint, safeArgs, {
         detached: true,
         stdio: "ignore",
+        shell: false,
       });
       child.unref();
       this.db.appendAudit({
         actor: "Integrations",
         action: `launch_${id}`,
-        target: path.resolve(args[0] ?? ".") || plugin.executableHint,
+        target: safeArgs[0] ? path.resolve(safeArgs[0]) : plugin.executableHint,
         approved: true,
         result: "success",
       });

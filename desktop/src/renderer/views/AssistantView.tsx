@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  BookOpen,
   Bot,
   Check,
   Copy,
@@ -12,6 +13,8 @@ import {
   Search,
   Send,
   Square,
+  ThumbsDown,
+  ThumbsUp,
   Trash2,
   Volume2,
   VolumeX,
@@ -57,6 +60,7 @@ interface AssistantViewProps {
       overrideProviderId?: ProviderId;
       overrideModelId?: string;
       attachments?: AttachmentRef[];
+      useKnowledge?: boolean;
     },
   ) => Promise<void>;
   onStopGeneration: () => void;
@@ -93,12 +97,14 @@ export function AssistantView({
   const [search, setSearch] = useState("");
   const [input, setInput] = useState("");
   const [attachments, setAttachments] = useState<AttachmentRef[]>([]);
+  const [useKnowledge, setUseKnowledge] = useState(false);
   const [dictationText, setDictationText] = useState("");
   const [dictationPaused, setDictationPaused] = useState(false);
   const [dictationDraftPhrase, setDictationDraftPhrase] = useState("");
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [feedbackByMsg, setFeedbackByMsg] = useState<Record<string, "positive" | "negative">>({});
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [composerNotice, setComposerNotice] = useState<{
     tone: "warning" | "info" | "success" | "error";
@@ -235,6 +241,7 @@ export function AssistantView({
       await onSendPrompt(trimmed, {
         ...(activeConv ? { conversationId: activeConv.id } : {}),
         attachments: currentAttachments,
+        ...(useKnowledge ? { useKnowledge: true } : {}),
       });
     } catch (err) {
       setInput(trimmed);
@@ -635,6 +642,19 @@ export function AssistantView({
                           {m.providerId}/{m.modelId}
                         </StatusTag>
                       )}
+                      {m.role === "assistant" && (m.taskCategory || m.latencyMs) && (
+                        <span className="hidden font-mono text-[10px] text-[#64748B] tabular-nums sm:inline">
+                          {[
+                            m.taskCategory ? m.taskCategory : null,
+                            m.latencyMs ? `${m.latencyMs}ms` : null,
+                            m.usedMemoryIds && m.usedMemoryIds.length > 0
+                              ? `${m.usedMemoryIds.length} mem`
+                              : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </span>
+                      )}
                     </div>
                     <div className="flex items-center gap-2.5">
                       <span className="font-mono text-[10px] text-[#64748B] tabular-nums">
@@ -677,6 +697,70 @@ export function AssistantView({
                           <RefreshCw className="size-3.5" />
                         </button>
                       )}
+                      {m.role === "assistant" && m.content && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                const res = (await getBridge().learningRecordFeedback({
+                                  targetType: "chat",
+                                  targetId: m.id,
+                                  providerId: m.providerId ?? null,
+                                  modelId: m.modelId ?? null,
+                                  taskCategory: m.taskCategory ?? "general",
+                                  rating: "positive",
+                                  responsePreview: m.content.slice(0, 180),
+                                })) as { state: DesktopAppState };
+                                onRefreshState(res.state);
+                                setFeedbackByMsg((prev) => ({ ...prev, [m.id]: "positive" }));
+                                onNotify?.("success", "Positive feedback recorded");
+                              } catch {
+                                onNotify?.("error", "Could not save feedback");
+                              }
+                            }}
+                            className={`rounded p-1 transition-colors ${
+                              feedbackByMsg[m.id] === "positive"
+                                ? "text-emerald-400"
+                                : "hover:text-emerald-400"
+                            }`}
+                            title="Helpful reply"
+                            aria-label="Mark reply helpful"
+                          >
+                            <ThumbsUp className="size-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                const res = (await getBridge().learningRecordFeedback({
+                                  targetType: "chat",
+                                  targetId: m.id,
+                                  providerId: m.providerId ?? null,
+                                  modelId: m.modelId ?? null,
+                                  taskCategory: m.taskCategory ?? "general",
+                                  rating: "negative",
+                                  responsePreview: m.content.slice(0, 180),
+                                })) as { state: DesktopAppState };
+                                onRefreshState(res.state);
+                                setFeedbackByMsg((prev) => ({ ...prev, [m.id]: "negative" }));
+                                onNotify?.("info", "Negative feedback recorded");
+                              } catch {
+                                onNotify?.("error", "Could not save feedback");
+                              }
+                            }}
+                            className={`rounded p-1 transition-colors ${
+                              feedbackByMsg[m.id] === "negative"
+                                ? "text-amber-400"
+                                : "hover:text-amber-400"
+                            }`}
+                            title="Needs improvement"
+                            aria-label="Mark reply needs improvement"
+                          >
+                            <ThumbsDown className="size-3.5" />
+                          </button>
+                        </>
+                      )}
                     </div>
                   </div>
                   {m.attachments && m.attachments.length > 0 && (
@@ -703,9 +787,35 @@ export function AssistantView({
                   {m.error ? (
                     <InlineAlert tone="error">{m.error}</InlineAlert>
                   ) : (
-                    <div className="whitespace-pre-wrap leading-relaxed text-[#E2E8F0]">
-                      {m.content}
-                    </div>
+                    <>
+                      <div className="whitespace-pre-wrap leading-relaxed text-[#E2E8F0]">
+                        {m.content}
+                      </div>
+                      {m.citations && m.citations.length > 0 && (
+                        <div className="mt-3 border-t border-[#262A33] pt-2.5 space-y-1.5">
+                          <div className="font-mono text-[10px] uppercase text-[#38BDF8]">
+                            Verified Local Sources ({m.citations.length})
+                          </div>
+                          <div className="grid gap-1.5 sm:grid-cols-2">
+                            {m.citations.map((cit, cIdx) => (
+                              <button
+                                key={cit.chunkId}
+                                type="button"
+                                onClick={() => onNavigateCommand("knowledge-library")}
+                                className="rounded-lg border border-[#262A33] bg-[#060709] p-2 text-left text-[11px] transition-colors hover:border-[#38BDF8]/50"
+                              >
+                                <div className="truncate font-mono text-[#38BDF8]">
+                                  [{cIdx + 1}] {cit.documentTitle} · {cit.sectionTitle}
+                                </div>
+                                <div className="mt-0.5 line-clamp-2 text-[#94A3B8]">
+                                  {cit.excerpt}
+                                </div>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </>
                   )}
                 </div>
               ))}
@@ -803,6 +913,19 @@ export function AssistantView({
                     onChange={(e) => void handleAttach(e.target.files)}
                   />
                 </label>
+                <button
+                  type="button"
+                  onClick={() => setUseKnowledge((v) => !v)}
+                  aria-pressed={useKnowledge}
+                  title="Ground replies in local Knowledge Library documents"
+                  className={`rounded-lg border p-2.5 transition-colors ${
+                    useKnowledge
+                      ? "border-[#38BDF8] bg-[#38BDF8]/15 text-[#38BDF8]"
+                      : "border-[#262A33] bg-[#171A20] text-[#94A3B8] hover:border-[#38BDF8]/60 hover:text-[#E2E8F0]"
+                  }`}
+                >
+                  <BookOpen className="size-4" />
+                </button>
                 <button
                   type="button"
                   onClick={onToggleMic}

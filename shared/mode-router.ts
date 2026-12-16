@@ -37,6 +37,7 @@ export interface RouteDecision {
   modelId: string | null;
   modeApplied: OperatingMode;
   usedFallback: boolean;
+  fallbackFromProviderId?: ProviderId | null;
   reason: string;
 }
 
@@ -172,6 +173,8 @@ export function resolveAiRoute(req: RouteRequest): RouteDecision {
           modelId,
           modeApplied: "offline",
           usedFallback: local.id !== req.preferredProviderId,
+          fallbackFromProviderId:
+            local.id !== req.preferredProviderId ? req.preferredProviderId : null,
           reason: `Offline Mode routed locally via ${local.name} (${modelId}).`,
         };
       }
@@ -296,6 +299,7 @@ export function resolveAiRoute(req: RouteRequest): RouteDecision {
         modelId,
         modeApplied: "auto",
         usedFallback: true,
+        fallbackFromProviderId: req.preferredProviderId,
         reason: `Auto Mode routed to configured non-paid model on ${cloud.name} (${modelId}).`,
       };
     }
@@ -315,6 +319,7 @@ export function resolveAiRoute(req: RouteRequest): RouteDecision {
           modelId,
           modeApplied: "auto",
           usedFallback: true,
+          fallbackFromProviderId: req.preferredProviderId,
           reason: `Auto Mode fell back to local ${local.name} (${modelId}) as permitted.`,
         };
       }

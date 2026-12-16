@@ -1,4 +1,5 @@
-import type { ModelInfo, ProviderConfig, ProviderId } from "../../../../shared/types";
+import type { ModelInfo, ProviderConfig, ProviderId, UsageMetrics } from "../../../../shared/types";
+import { estimateHardwareFromModelId, inferRecommendedTasks } from "./model-metadata";
 import type {
   AiProviderAdapter,
   ConnectionTestResult,
@@ -76,19 +77,26 @@ export class OpenAiCompatAdapter implements AiProviderAdapter {
       .map((r) => {
         const id = r.id!;
         const modality = r.architecture?.modality ?? "";
-        return {
+        const capabilities = {
+          text: true,
+          vision: modality.includes("image") || id.includes("vision") || id.includes("vl"),
+          audio: modality.includes("audio"),
+          streaming: true,
+          tools: true,
+        };
+        const baseModel: ModelInfo = {
           id,
           name: r.name || id,
           providerId: this.id,
           pricing: inferOpenAiPricing(r, this.id),
-          capabilities: {
-            text: true,
-            vision: modality.includes("image") || id.includes("vision") || id.includes("vl"),
-            audio: modality.includes("audio"),
-            streaming: true,
-            tools: true,
-          },
+          capabilities,
+          capabilityConfidence: modality ? "verified" : "inferred",
+          hardwareEstimate: estimateHardwareFromModelId(id),
           ...(typeof r.context_length === "number" ? { contextWindow: r.context_length } : {}),
+        };
+        return {
+          ...baseModel,
+          recommendedTasks: inferRecommendedTasks(baseModel),
         };
       });
   }
@@ -151,14 +159,19 @@ export class OpenAiCompatAdapter implements AiProviderAdapter {
       };
     });
 
+    const bodyPayload: Record<string, unknown> = {
+      model: options.modelId,
+      messages: formattedMessages,
+      stream: true,
+    };
+    if (this.id === "openrouter") {
+      bodyPayload["stream_options"] = { include_usage: true };
+    }
+
     const res = await fetch(`${base}/chat/completions`, {
       method: "POST",
       headers,
-      body: JSON.stringify({
-        model: options.modelId,
-        messages: formattedMessages,
-        stream: true,
-      }),
+      body: JSON.stringify(bodyPayload),
       signal: options.signal,
     });
 
@@ -171,6 +184,12 @@ export class OpenAiCompatAdapter implements AiProviderAdapter {
     const decoder = new TextDecoder();
     let buffer = "";
     let fullText = "";
+    let usage: UsageMetrics = {
+      promptTokens: null,
+      completionTokens: null,
+      totalTokens: null,
+      reportedByProvider: false,
+    };
 
     while (true) {
       const { value, done } = await reader.read();
@@ -186,7 +205,20 @@ export class OpenAiCompatAdapter implements AiProviderAdapter {
         try {
           const parsed = JSON.parse(payload) as {
             choices?: Array<{ delta?: { content?: string } }>;
+            usage?: {
+              prompt_tokens?: number;
+              completion_tokens?: number;
+              total_tokens?: number;
+            };
           };
+          if (parsed.usage) {
+            usage = {
+              promptTokens: parsed.usage.prompt_tokens ?? usage.promptTokens,
+              completionTokens: parsed.usage.completion_tokens ?? usage.completionTokens,
+              totalTokens: parsed.usage.total_tokens ?? usage.totalTokens,
+              reportedByProvider: true,
+            };
+          }
           const delta = parsed.choices?.[0]?.delta?.content;
           if (delta) {
             fullText += delta;
@@ -198,6 +230,6 @@ export class OpenAiCompatAdapter implements AiProviderAdapter {
       }
     }
 
-    return { fullText, modelId: options.modelId, providerId: this.id };
+    return { fullText, modelId: options.modelId, providerId: this.id, usage };
   }
 }
